@@ -45,7 +45,11 @@ echo ">> Sketch: $SKETCH"
 
 if [[ "$BUILD" == "1" ]]; then
   echo ">> Compilando..."
-  arduino-cli compile --fqbn "$FQBN" "$SKETCH"
+  # --allow-multiple-definition: nuestra override de ieee80211_raw_frame_sanity_check
+  # (commands.cpp) debe ganarle a la del libnet80211.a para permitir inyección de deauth.
+  arduino-cli compile --fqbn "$FQBN" \
+    --build-property "compiler.c.elf.extra_flags=-Wl,--allow-multiple-definition" \
+    "$SKETCH"
 fi
 
 echo ">> Flasheando..."
