@@ -3,6 +3,16 @@
 
 static HT_st7735 tft;
 
+// ===================== Tema "hacker" (verde matrix) =====================
+#define COL_BG     ST7735_BLACK
+#define COL_ACC    ST7735_GREEN                      // verde brillante
+#define COL_DIM    ST7735_COLOR565(0, 170, 40)       // verde apagado (items)
+#define COL_HDR    ST7735_COLOR565(0, 80, 20)        // verde oscuro (track/bordes)
+#define COL_SELBG  ST7735_GREEN                       // fondo del seleccionado
+#define COL_SELFG  ST7735_BLACK                       // texto del seleccionado
+#define COL_WARN   ST7735_YELLOW
+#define COL_ALERT  ST7735_RED
+
 // --- Menú jerárquico (categorías -> funciones) ---
 // Nodo: cmd!=null => acción. kids!=null => submenú. ambos null => "< Volver".
 // cmd que empieza con '@' => acción especial manejada acá (picker de AP), no se dispatcha.
@@ -80,7 +90,7 @@ static int depth = 0;
 #define CURSEL  (stk[depth].sel)
 #define CURTOP  (stk[depth].top)
 
-enum Screen { SCR_MENU, SCR_LOG, SCR_SCANNING, SCR_APPICK, SCR_KARMA, SCR_KARMAPICK, SCR_ABOUT };
+enum Screen { SCR_SPLASH, SCR_MENU, SCR_LOG, SCR_SCANNING, SCR_APPICK, SCR_KARMA, SCR_KARMAPICK, SCR_ABOUT };
 static Screen screen = SCR_MENU;
 static int pendingAction = 0;    // 1=deauth, 2=portal (tras el scan)
 static int apSel = 0, apTop = 0;
@@ -101,25 +111,38 @@ static int readBattPct() {
 
 static void drawStatusBar(bool force) {
   char buf[48];
-  if (force) tft.st7735_fill_rectangle(0, 0, 160, 12, ST7735_BLUE);
+  if (force) {
+    tft.st7735_fill_rectangle(0, 0, 160, 11, COL_BG);
+    tft.st7735_fill_rectangle(0, 11, 160, 1, COL_ACC);    // línea separadora
+  }
   if (force || (int)g_bleConnected != lastBle) {
     lastBle = g_bleConnected;
-    snprintf(buf, sizeof buf, "GT %s", g_bleConnected ? "BLE" : "---");
-    tft.st7735_write_str(2, 1, buf, Font_7x10, ST7735_WHITE, ST7735_BLUE);
+    snprintf(buf, sizeof buf, "gt@%s", g_bleConnected ? "ble" : "usb");
+    tft.st7735_write_str(2, 1, buf, Font_7x10, COL_ACC, COL_BG);
   }
   static uint32_t lastBattMs = 0; static int lastPct = -1;
   if (force || lastPct < 0 || millis() - lastBattMs > 30000) {
     lastBattMs = millis(); lastPct = readBattPct();
     snprintf(buf, sizeof buf, "%3d%%", lastPct);
-    uint16_t c = lastPct > 50 ? ST7735_GREEN : (lastPct > 20 ? ST7735_YELLOW : ST7735_RED);
-    tft.st7735_write_str(58, 1, buf, Font_7x10, c, ST7735_BLUE);
+    uint16_t c = lastPct > 50 ? COL_ACC : (lastPct > 20 ? COL_WARN : COL_ALERT);
+    tft.st7735_write_str(58, 1, buf, Font_7x10, c, COL_BG);
   }
   if (force || g_gpsFix != lastFix || g_gpsSats != lastSats) {
     lastFix = g_gpsFix; lastSats = g_gpsSats;
     snprintf(buf, sizeof buf, "fix%d s%d ", g_gpsFix, g_gpsSats);
     tft.st7735_write_str(96, 1, buf, Font_7x10,
-                         g_gpsFix > 0 ? ST7735_GREEN : ST7735_YELLOW, ST7735_BLUE);
+                         g_gpsFix > 0 ? COL_ACC : COL_WARN, COL_BG);
   }
+}
+
+// barra de scroll vertical a la derecha (si hay más items que filas visibles)
+static void drawScrollbar(int top, int vis, int n, int y0, int h) {
+  if (n <= vis) return;
+  int x = 157;
+  tft.st7735_fill_rectangle(x, y0, 3, h, COL_HDR);
+  int th = h * vis / n; if (th < 5) th = 5;
+  int ty = y0 + (int)((long)(h - th) * top / (n - vis));
+  tft.st7735_fill_rectangle(x, ty, 3, th, COL_ACC);
 }
 
 static String pad22(const String& s) {
@@ -160,45 +183,49 @@ static void ensureVisible(int sel, int& top, int n, int vis) {
   if (top < 0) top = 0;
 }
 static void drawMenuReal() {
-  tft.st7735_fill_rectangle(0, 12, 160, 68, ST7735_BLACK);
+  tft.st7735_fill_rectangle(0, 12, 160, 68, COL_BG);
   int top = CURTOP;
+  char buf[26];
   for (int k = 0; k < VIS; k++) {
     int idx = top + k;
     if (idx >= CURN) break;
     int y = 14 + k * 9;
     bool sel = (idx == CURSEL);
-    uint16_t fg = sel ? ST7735_BLACK : ST7735_WHITE;
-    uint16_t bg = sel ? ST7735_CYAN  : ST7735_BLACK;
+    uint16_t fg = sel ? COL_SELFG : COL_DIM;
+    uint16_t bg = sel ? COL_SELBG : COL_BG;
     tft.st7735_fill_rectangle(0, y - 1, 160, 9, bg);
-    tft.st7735_write_str(3, y, CURMENU[idx].label, Font_7x10, fg, bg);
+    snprintf(buf, sizeof buf, "%c %s", sel ? '>' : ' ', CURMENU[idx].label);
+    tft.st7735_write_str(2, y, buf, Font_7x10, fg, bg);
   }
+  drawScrollbar(top, VIS, CURN, 13, 66);
 }
 
 static void drawScanning() {
-  tft.st7735_fill_rectangle(0, 12, 160, 68, ST7735_BLACK);
-  tft.st7735_write_str(6, 34, "Escaneando WiFi...", Font_7x10, ST7735_YELLOW, ST7735_BLACK);
+  tft.st7735_fill_rectangle(0, 12, 160, 68, COL_BG);
+  tft.st7735_write_str(6, 30, "[*] escaneando wifi", Font_7x10, COL_ACC, COL_BG);
+  tft.st7735_write_str(6, 44, "    aguarda...",      Font_7x10, COL_DIM, COL_BG);
 }
 
 #define AP_WIN 11                            // chars visibles del SSID en el picker de APs
 static void drawApRow(int idx, int k) {
   int y = 24 + k * 9;
   bool sel = (idx == apSel);
-  uint16_t fg = sel ? ST7735_BLACK : ST7735_WHITE;
-  uint16_t bg = sel ? ST7735_CYAN  : ST7735_BLACK;
+  uint16_t fg = sel ? COL_SELFG : COL_DIM;
+  uint16_t bg = sel ? COL_SELBG : COL_BG;
   String name = g_uiAp[idx].ssid;
   String nm = sel ? marquee(name, AP_WIN) : fixedField(name, AP_WIN);
-  char buf[32];
-  snprintf(buf, sizeof buf, "%s c%d %d", nm.c_str(), g_uiAp[idx].ch, g_uiAp[idx].rssi);
-  tft.st7735_fill_rectangle(0, y - 1, 160, 9, bg);
-  tft.st7735_write_str(3, y, buf, Font_7x10, fg, bg);
+  char buf[36];
+  snprintf(buf, sizeof buf, "%c%s c%d %d", sel ? '>' : ' ', nm.c_str(), g_uiAp[idx].ch, g_uiAp[idx].rssi);
+  tft.st7735_fill_rectangle(0, y - 1, 157, 9, bg);
+  tft.st7735_write_str(2, y, buf, Font_7x10, fg, bg);
 }
 static void drawApPicker() {
-  tft.st7735_fill_rectangle(0, 12, 160, 68, ST7735_BLACK);
-  const char* hdr = (pendingAction == 1) ? "Deauth: elegi AP" : "Portal: elegi AP";
-  tft.st7735_write_str(2, 13, hdr, Font_7x10, ST7735_MAGENTA, ST7735_BLACK);
+  tft.st7735_fill_rectangle(0, 12, 160, 68, COL_BG);
+  const char* hdr = (pendingAction == 1) ? "// deauth: target?" : "// portal: target?";
+  tft.st7735_write_str(2, 13, hdr, Font_7x10, COL_ACC, COL_BG);
   int n = g_uiApCount;
   if (n == 0) {
-    tft.st7735_write_str(6, 34, "Sin redes. Reintenta.", Font_7x10, ST7735_RED, ST7735_BLACK);
+    tft.st7735_write_str(6, 34, "sin redes. reintenta.", Font_7x10, COL_ALERT, COL_BG);
     return;
   }
   for (int k = 0; k < VIS - 1; k++) {        // 6 filas (una la ocupa el header)
@@ -206,52 +233,55 @@ static void drawApPicker() {
     if (idx >= n) break;
     drawApRow(idx, k);
   }
+  drawScrollbar(apTop, VIS - 1, n, 23, 55);
 }
 
 static void drawKarma() {
-  tft.st7735_fill_rectangle(0, 12, 160, 68, ST7735_BLACK);
-  tft.st7735_write_str(2, 14, "Karma: cosechando", Font_7x10, ST7735_MAGENTA, ST7735_BLACK);
-  char b[24]; snprintf(b, sizeof b, "SSIDs: %d", ui_karma_count());
-  tft.st7735_write_str(2, 30, b, Font_7x10, ST7735_GREEN, ST7735_BLACK);
+  tft.st7735_fill_rectangle(0, 12, 160, 68, COL_BG);
+  tft.st7735_write_str(2, 14, "// karma: cosechando", Font_7x10, COL_ACC, COL_BG);
+  char b[24]; snprintf(b, sizeof b, "ssids capturados: %d", ui_karma_count());
+  tft.st7735_write_str(2, 30, b, Font_7x10, COL_DIM, COL_BG);
   kLastCount = ui_karma_count();
-  tft.st7735_write_str(2, 52, "corto=cancelar", Font_7x10, ST7735_WHITE, ST7735_BLACK);
-  tft.st7735_write_str(2, 63, "largo=elegir SSID", Font_7x10, ST7735_WHITE, ST7735_BLACK);
+  tft.st7735_write_str(2, 52, "[corto] cancelar",   Font_7x10, COL_DIM, COL_BG);
+  tft.st7735_write_str(2, 63, "[largo] elegir ssid", Font_7x10, COL_DIM, COL_BG);
 }
 #define KARMA_WIN 21                         // chars visibles del SSID cosechado
 static void drawKarmaRow(int idx, int k) {
   int y = 24 + k * 9;
   bool sel = (idx == kSel);
-  uint16_t fg = sel ? ST7735_BLACK : ST7735_WHITE;
-  uint16_t bg = sel ? ST7735_CYAN  : ST7735_BLACK;
+  uint16_t fg = sel ? COL_SELFG : COL_DIM;
+  uint16_t bg = sel ? COL_SELBG : COL_BG;
   String name = ui_karma_ssid(idx);
-  String nm = sel ? marquee(name, KARMA_WIN) : fixedField(name, KARMA_WIN);
-  tft.st7735_fill_rectangle(0, y - 1, 160, 9, bg);
-  tft.st7735_write_str(3, y, nm.c_str(), Font_7x10, fg, bg);
+  String nm = sel ? marquee(name, KARMA_WIN - 1) : fixedField(name, KARMA_WIN - 1);
+  char buf[26];
+  snprintf(buf, sizeof buf, "%c%s", sel ? '>' : ' ', nm.c_str());
+  tft.st7735_fill_rectangle(0, y - 1, 157, 9, bg);
+  tft.st7735_write_str(2, y, buf, Font_7x10, fg, bg);
 }
 static void drawKarmaPicker() {
-  tft.st7735_fill_rectangle(0, 12, 160, 68, ST7735_BLACK);
-  tft.st7735_write_str(2, 13, "Karma: elegi SSID", Font_7x10, ST7735_MAGENTA, ST7735_BLACK);
+  tft.st7735_fill_rectangle(0, 12, 160, 68, COL_BG);
+  tft.st7735_write_str(2, 13, "// karma: clonar?", Font_7x10, COL_ACC, COL_BG);
   int n = ui_karma_count();
-  if (n == 0) { tft.st7735_write_str(6, 34, "Nada cosechado aun.", Font_7x10, ST7735_RED, ST7735_BLACK); return; }
+  if (n == 0) { tft.st7735_write_str(6, 34, "nada cosechado aun.", Font_7x10, COL_ALERT, COL_BG); return; }
   for (int k = 0; k < VIS - 1; k++) {
     int idx = kTop + k; if (idx >= n) break;
     drawKarmaRow(idx, k);
   }
+  drawScrollbar(kTop, VIS - 1, n, 23, 55);
 }
 
+static void drawLogBody() {
+  String mode = "> " + g_mode;
+  tft.st7735_write_str(2, 13, pad22(mode).c_str(), Font_7x10, COL_ACC, COL_BG);
+  for (int i = 0; i < 4; i++)
+    tft.st7735_write_str(2, 25 + i * 11, pad22(logLines[i]).c_str(),
+                         Font_7x10, COL_DIM, COL_BG);
+}
 static void drawLogFull() {
-  tft.st7735_fill_rectangle(0, 12, 160, 68, ST7735_BLACK);
-  tft.st7735_write_str(2, 13, pad22(g_mode).c_str(), Font_7x10, ST7735_MAGENTA, ST7735_BLACK);
-  for (int i = 0; i < 4; i++)
-    tft.st7735_write_str(2, 25 + i * 11, pad22(logLines[i]).c_str(),
-                         Font_7x10, ST7735_GREEN, ST7735_BLACK);
+  tft.st7735_fill_rectangle(0, 12, 160, 68, COL_BG);
+  drawLogBody();
 }
-static void drawLogUpdate() {
-  tft.st7735_write_str(2, 13, pad22(g_mode).c_str(), Font_7x10, ST7735_MAGENTA, ST7735_BLACK);
-  for (int i = 0; i < 4; i++)
-    tft.st7735_write_str(2, 25 + i * 11, pad22(logLines[i]).c_str(),
-                         Font_7x10, ST7735_GREEN, ST7735_BLACK);
-}
+static void drawLogUpdate() { drawLogBody(); }
 
 // ===================== Acerca de (fantasmita animado) =====================
 // Fantasma pixel-art 8x8 bloques. El bit mas significativo = columna izquierda.
@@ -270,35 +300,36 @@ static const uint8_t GHOST[8] = {
 #define GY  26               // y base (sin bob)
 static int aboutFrame = 0;
 
-static void drawAboutStatic() {
-  tft.st7735_fill_rectangle(0, 12, 160, 68, ST7735_BLACK);
-  tft.st7735_write_str(44, 13, "Acerca de", Font_7x10, ST7735_MAGENTA, ST7735_BLACK);
-  tft.st7735_write_str(60, 30, "GhostTracker", Font_7x10, ST7735_WHITE, ST7735_BLACK);
-  tft.st7735_write_str(60, 44, FW_VERSION,    Font_7x10, ST7735_YELLOW, ST7735_BLACK);
-}
-static void drawGhost() {
+// Dibuja el fantasma (flotando + pupilas) en la posición dada.
+static void drawGhostAt(int gx, int gy) {
   static const int bobT[8] = {0, 1, 2, 3, 4, 3, 2, 1};
   static const int pdxT[8] = {0, 0, 1, 1, 0, 0, -1, -1};
   int bob = bobT[aboutFrame & 7];
   int pdx = pdxT[aboutFrame & 7];
-  // limpiar la franja del fantasma (cubre el rango del bob)
-  tft.st7735_fill_rectangle(GX - 2, GY - 2, 8 * GBS + 4, 8 * GBS + 8, ST7735_BLACK);
-  int oy = GY + bob;
+  tft.st7735_fill_rectangle(gx - 2, gy - 2, 8 * GBS + 4, 8 * GBS + 8, COL_BG);  // limpiar franja
+  int oy = gy + bob;
   for (int r = 0; r < 8; r++)
     for (int c = 0; c < 8; c++)
       if (GHOST[r] & (0x80 >> c))
-        tft.st7735_fill_rectangle(GX + c * GBS, oy + r * GBS, GBS, GBS, ST7735_WHITE);
-  // ojos (cian) en filas 2, columnas 2 y 5; pupila negra desplazada
-  for (int e = 0; e < 2; e++) {
-    int ex = GX + (e == 0 ? 2 : 5) * GBS;
+        tft.st7735_fill_rectangle(gx + c * GBS, oy + r * GBS, GBS, GBS, COL_ACC);
+  for (int e = 0; e < 2; e++) {                 // ojos + pupila negra que mira
+    int ex = gx + (e == 0 ? 2 : 5) * GBS;
     int ey = oy + 2 * GBS;
-    tft.st7735_fill_rectangle(ex, ey, GBS, GBS, ST7735_CYAN);
-    tft.st7735_fill_rectangle(ex + 1 + (pdx > 0 ? 2 : (pdx < 0 ? 0 : 1)), ey + 1, 2, 3, ST7735_BLACK);
+    tft.st7735_fill_rectangle(ex, ey, GBS, GBS, COL_BG);
+    tft.st7735_fill_rectangle(ex + 1 + (pdx > 0 ? 2 : (pdx < 0 ? 0 : 1)), ey + 1, 2, 3, COL_ACC);
   }
 }
+static void drawGhost() { drawGhostAt(GX, GY); }
+
+static void drawAboutStatic() {
+  tft.st7735_fill_rectangle(0, 12, 160, 68, COL_BG);
+  tft.st7735_write_str(44, 13, "// acerca de", Font_7x10, COL_ACC, COL_BG);
+  tft.st7735_write_str(60, 30, "GhostTracker", Font_7x10, COL_ACC, COL_BG);
+  tft.st7735_write_str(60, 44, FW_VERSION,    Font_7x10, COL_DIM, COL_BG);
+}
 static void drawAboutFooter() {
-  static const uint16_t cyc[4] = {ST7735_CYAN, ST7735_MAGENTA, ST7735_YELLOW, ST7735_GREEN};
-  tft.st7735_write_str(44, 66, "nerdadas.com", Font_7x10, cyc[(aboutFrame / 3) & 3], ST7735_BLACK);
+  static const uint16_t cyc[4] = {ST7735_CYAN, ST7735_GREEN, ST7735_YELLOW, ST7735_WHITE};
+  tft.st7735_write_str(44, 66, "nerdadas.com", Font_7x10, cyc[(aboutFrame / 3) & 3], COL_BG);
 }
 static void drawAbout() {
   aboutFrame = 0;
@@ -307,16 +338,68 @@ static void drawAbout() {
   drawAboutFooter();
 }
 
-void disp_init() {
-  tft.st7735_init();
-  tft.st7735_fill_screen(ST7735_BLACK);
-  depth = 0; stk[0] = { ROOT, 6, 0, 0 };
+// ===================== Splash de arranque (matrix rain + fantasma) =====================
+#define RN_COLS 20
+static int rnHead[RN_COLS];
+static uint32_t splashStart = 0;
+
+static char rainGlyph() {
+  static const char* G = "01<>[]{}=+*#%&/|$ABCDEF";
+  return G[random((int)strlen(G))];
+}
+static void drawRain() {
+  for (int c = 0; c < RN_COLS; c++) {
+    int x = c * 8;
+    int y  = rnHead[c] * 10;
+    int ty = (rnHead[c] - 5) * 10;             // borrar la cola
+    if (ty >= 12 && ty < 80) tft.st7735_fill_rectangle(x, ty, 7, 10, COL_BG);
+    if (y >= 12 && y < 80) {
+      char ch = rainGlyph();
+      tft.st7735_write_char(x, y, ch, Font_7x10, (rnHead[c] & 1) ? COL_ACC : COL_DIM, COL_BG);
+    }
+    if (++rnHead[c] * 10 > 80 + (int)random(40)) rnHead[c] = -(int)random(8);
+  }
+}
+static void drawSplashFrame() {
+  drawRain();
+  // título
+  tft.st7735_fill_rectangle(0, 2, 160, 20, COL_BG);
+  tft.st7735_write_str(14, 3, "GhostTracker", Font_11x18, COL_ACC, COL_BG);
+  // fantasma centrado
+  drawGhostAt(64, 26);
+  // footer con color cíclico
+  static const uint16_t cyc[4] = {ST7735_CYAN, ST7735_GREEN, ST7735_YELLOW, ST7735_WHITE};
+  tft.st7735_fill_rectangle(0, 66, 160, 12, COL_BG);
+  tft.st7735_write_str(44, 68, "nerdadas.com", Font_7x10, cyc[(aboutFrame / 3) & 3], COL_BG);
+}
+
+static void gotoMenu() {
+  screen = SCR_MENU;
+  tft.st7735_fill_screen(COL_BG);
   drawStatusBar(true);
   drawMenuReal();
 }
 
+void disp_init() {
+  tft.st7735_init();
+  tft.st7735_fill_screen(COL_BG);
+  depth = 0; stk[0] = { ROOT, 6, 0, 0 };
+  for (int c = 0; c < RN_COLS; c++) rnHead[c] = -(int)random(10);
+  screen = SCR_SPLASH; splashStart = millis(); aboutFrame = 0;
+  drawSplashFrame();
+}
+
+static void gotoMenu();   // fwd
+
 void disp_tick() {
   uint32_t now = millis();
+  // --- splash de arranque ---
+  if (screen == SCR_SPLASH) {
+    static uint32_t sLast = 0;
+    if (now - sLast >= 110) { sLast = now; aboutFrame++; drawSplashFrame(); }
+    if (now - splashStart > 2800) gotoMenu();
+    return;
+  }
   // --- animaciones (más rápidas que el refresco general) ---
   if (screen == SCR_ABOUT) {
     static uint32_t aLast = 0;
@@ -342,8 +425,8 @@ void disp_tick() {
   }
   if (screen == SCR_KARMA && ui_karma_count() != kLastCount) {   // refrescar contador en vivo
     char b[24]; kLastCount = ui_karma_count();
-    snprintf(b, sizeof b, "SSIDs: %-6d", kLastCount);
-    tft.st7735_write_str(2, 30, b, Font_7x10, ST7735_GREEN, ST7735_BLACK);
+    snprintf(b, sizeof b, "ssids capturados: %-4d", kLastCount);
+    tft.st7735_write_str(2, 30, b, Font_7x10, COL_DIM, COL_BG);
   }
 }
 
@@ -359,6 +442,7 @@ void disp_menu_next() {
   if (screen == SCR_LOG || screen == SCR_SCANNING) {   // volver al menú
     screen = SCR_MENU; drawMenuReal(); return;
   }
+  if (screen == SCR_SPLASH) { gotoMenu(); return; }
   if (screen == SCR_ABOUT) { screen = SCR_MENU; drawMenuReal(); return; }
   if (screen == SCR_APPICK) {
     int n = g_uiApCount; if (n == 0) { screen = SCR_MENU; drawMenuReal(); return; }
@@ -385,6 +469,7 @@ void disp_menu_next() {
 
 // botón USER largo
 void disp_menu_select() {
+  if (screen == SCR_SPLASH) { gotoMenu(); return; }
   if (screen == SCR_LOG || screen == SCR_SCANNING || screen == SCR_ABOUT) {
     screen = SCR_MENU; drawMenuReal(); return;
   }
@@ -452,8 +537,8 @@ void disp_menu_select() {
 }
 
 void disp_shutdown() {
-  tft.st7735_fill_screen(ST7735_BLACK);
-  tft.st7735_write_str(40, 22, "GhostTracker", Font_7x10, ST7735_MAGENTA, ST7735_BLACK);
-  tft.st7735_write_str(52, 36, "APAGADO", Font_11x18, ST7735_RED, ST7735_BLACK);
-  tft.st7735_write_str(14, 60, "RESET o USER = ON", Font_7x10, ST7735_WHITE, ST7735_BLACK);
+  tft.st7735_fill_screen(COL_BG);
+  tft.st7735_write_str(40, 20, "GhostTracker", Font_7x10, COL_ACC, COL_BG);
+  tft.st7735_write_str(46, 36, "// OFF", Font_11x18, COL_ALERT, COL_BG);
+  tft.st7735_write_str(14, 62, "reset o USER = ON", Font_7x10, COL_DIM, COL_BG);
 }
