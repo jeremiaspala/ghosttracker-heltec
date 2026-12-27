@@ -48,7 +48,11 @@ static void nmeaParse(const char* s) {
   }
 }
 void gps_feed() {
-  while (GPS.available()) {
+  // Presupuesto de bytes por tick: el GPS a 115200 llega más rápido de lo que
+  // emit() escribe (TFT lento). Sin tope, el while nunca termina y el loop
+  // queda bloqueado (no corre handleButton ni dispatch -> no se puede salir).
+  int budget = 400;
+  while (GPS.available() && budget-- > 0) {
     char c = GPS.read();
     if (c == '\n' || c == '\r') {
       if (nmeaLen > 5) { nmeaBuf[nmeaLen] = 0; nmeaParse(nmeaBuf);
