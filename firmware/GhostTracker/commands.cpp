@@ -266,6 +266,24 @@ struct StaEvt { uint8_t cli[6]; uint8_t bssid[6]; int8_t rssi; };
 static volatile StaEvt staRing[STA_RING];
 static volatile uint8_t staHead = 0; static uint8_t staTail = 0;
 static volatile uint32_t snSta = 0;
+// SSID revelados de APs ocultos (probe response / assoc / reassoc request)
+struct RevealEvt { uint8_t bssid[6]; char ssid[33]; int8_t rssi; };
+#define REVEAL_RING 16
+static volatile RevealEvt revRing[REVEAL_RING];
+static volatile uint8_t revHead = 0; static uint8_t revTail = 0;
+
+// Guarda un (bssid, ssid) revelado en el ring. ssidOff/bssidOff = offsets en el frame.
+static void IRAM_ATTR pushReveal(const uint8_t* d, int len, int ssidOff, int bssidOff, int8_t rssi) {
+  if (ssidOff + 2 > len || d[ssidOff] != 0) return;      // debe arrancar con tag SSID
+  int sl = d[ssidOff + 1]; if (sl <= 0 || sl > 32) return;
+  if (ssidOff + 2 + sl > len) return;
+  uint8_t h = revHead;
+  for (int i = 0; i < 6; i++) revRing[h].bssid[i] = d[bssidOff + i];
+  for (int i = 0; i < sl; i++) revRing[h].ssid[i] = d[ssidOff + 2 + i];
+  revRing[h].ssid[sl] = 0;
+  revRing[h].rssi = rssi;
+  revHead = (h + 1) % REVEAL_RING;
+}
 
 static void IRAM_ATTR snifferCb(void* buf, wifi_promiscuous_pkt_type_t type) {
   const wifi_promiscuous_pkt_t* p = (const wifi_promiscuous_pkt_t*)buf;
@@ -290,6 +308,10 @@ static void IRAM_ATTR snifferCb(void* buf, wifi_promiscuous_pkt_type_t type) {
         }
       }
     }
+    // revelar SSID de APs ocultos: probe response (5), assoc (0), reassoc (2)
+    else if (fs == 5) pushReveal(d, len, 36, 16, p->rx_ctrl.rssi);   // bssid=addr3
+    else if (fs == 0) pushReveal(d, len, 28, 4,  p->rx_ctrl.rssi);   // bssid=addr1 (AP)
+    else if (fs == 2) pushReveal(d, len, 34, 4,  p->rx_ctrl.rssi);
   } else if (ft == 1) snCtrl++;
   else if (ft == 2) {                         // data → EAPOL + estaciones
     snData++;
@@ -757,7 +779,11 @@ static void pollWifiScan() {
   if (wifiScanPurpose == 0 && !wardriveActive) g_mode = "idle";
 }
 // --- API para el picker de la pantalla (deauth/portal sin teléfono) ---
-void ui_start_scan() { g_uiScanDone = false; startWifiScan(0); }
+void ui_start_scan() {
+  g_uiScanDone = false;
+  if (wifiScanning) { wifiScanPurpose = 0; return; }  // reusar scan en curso (p.ej. wardrive)
+  startWifiScan(0);
+}
 void ui_deauth(int idx) {
   if (idx < 0 || idx >= g_uiApCount) return;
   String bs = g_uiAp[idx].bssid;
@@ -1152,6 +1178,25 @@ void modules_tick() {
           emitf("KARMA+|%s|%s", ke.mac, s.c_str());
         }
       }
+    }
+    // emitir SSID revelados de APs ocultos (dedup por bssid+ssid)
+    static std::vector<String> revSeen;
+    while (revTail != revHead) {
+      RevealEvt e = *(RevealEvt*)&revRing[revTail];
+      revTail = (revTail + 1) % REVEAL_RING;
+      if (!e.ssid[0]) continue;
+      char bs[18];
+      snprintf(bs, sizeof bs, "%02X:%02X:%02X:%02X:%02X:%02X",
+               e.bssid[0],e.bssid[1],e.bssid[2],e.bssid[3],e.bssid[4],e.bssid[5]);
+      String key = String(bs) + "|" + e.ssid;
+      bool dup = false; for (auto& r : revSeen) if (r == key) { dup = true; break; }
+      if (dup) continue;
+      if (revSeen.size() < 40) revSeen.push_back(key);
+      emitf("REVEAL|%s|%s|%d", bs, e.ssid, e.rssi);
+      // si el AP está en el store del picker como <oculto>, completar su SSID
+      for (int i = 0; i < g_uiApCount; i++)
+        if (!strcasecmp(g_uiAp[i].bssid, bs) && g_uiAp[i].ssid[0] == '<')
+          snprintf(g_uiAp[i].ssid, sizeof g_uiAp[i].ssid, "%s", e.ssid);
     }
     // emitir estaciones (cliente ↔ AP)
     while (staTail != staHead) {
