@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>GhostTracker · Web Flash</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Flashea el firmware GhostTracker en la Heltec Wireless Tracker directo desde el navegador (WebSerial), sin instalar nada.">
+<style>
+  :root { --bg:#0e1116; --surf:#171b22; --ink:#e6e9ef; --dim:#9aa5b1; --green:#5bd98a; --accent:#5bc0be; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; line-height:1.55; }
+  .wrap { max-width:720px; margin:0 auto; padding:32px 20px 64px; }
+  h1 { font-size:28px; margin:0 0 4px; }
+  h1 .ghost { margin-right:8px; }
+  .sub { color:var(--dim); margin:0 0 28px; }
+  .card { background:var(--surf); border:1px solid #232934; border-radius:14px; padding:20px; margin:18px 0; }
+  .card h2 { font-size:16px; margin:0 0 10px; color:var(--accent); }
+  ol, ul { margin:8px 0 0; padding-left:20px; }
+  li { margin:6px 0; }
+  code { background:#0b0e13; border:1px solid #232934; border-radius:6px; padding:1px 6px; font-family:ui-monospace,JetBrains Mono,monospace; font-size:13px; }
+  .flashbox { text-align:center; padding:28px 20px; }
+  .ver { color:var(--dim); font-size:13px; margin-top:12px; }
+  .warn { color:#ffd166; }
+  .err { color:#ff6b6b; }
+  a { color:var(--accent); }
+  esp-web-install-button { --esp-tools-button-color:#0e1116; --esp-tools-button-text-color:#fff; }
+  button.alt { background:var(--accent); color:#06231f; border:0; border-radius:999px; padding:10px 22px; font-weight:600; font-size:15px; cursor:pointer; }
+  footer { color:var(--dim); font-size:12px; margin-top:32px; text-align:center; }
+</style>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+</head>
+<body>
+<div class="wrap">
+  <h1><span class="ghost">👻</span>GhostTracker — Web Flash</h1>
+  <p class="sub">Firmware para la Heltec Wireless Tracker (ESP32-S3) directo desde el navegador. Sin instalar nada.</p>
+
+  <div class="card flashbox">
+    <esp-web-install-button manifest="./manifest.json">
+      <button slot="activate" class="alt">⚡ Conectar y flashear</button>
+      <span slot="unsupported" class="err">Tu navegador no soporta WebSerial. Usá <b>Chrome</b> o <b>Edge</b> de escritorio (no funciona en Firefox, Safari ni móvil).</span>
+      <span slot="not-allowed" class="err">Se necesita conexión segura (HTTPS). Entrá por la URL de GitHub Pages.</span>
+    </esp-web-install-button>
+    <div class="ver">GhostTracker v0.1.0 · ESP32-S3 · 8&nbsp;MB</div>
+  </div>
+
+  <div class="card">
+    <h2>Cómo usarlo</h2>
+    <ol>
+      <li>Conectá la placa por <b>USB</b> a la PC.</li>
+      <li>Usá <b>Chrome</b> o <b>Edge</b> de escritorio sobre <b>HTTPS</b> (GitHub Pages).</li>
+      <li>Tocá <b>Conectar y flashear</b> y elegí el puerto serie de la placa.</li>
+      <li>Si no aparece o falla la conexión, entrá en <b>modo descarga</b>: mantené <code>USER</code> → apretá <code>RESET</code> → soltá <code>RESET</code> → soltá <code>USER</code>, y reintentá.</li>
+      <li>Al terminar, si la pantalla queda negra (USB nativo S3), <b>desconectá y reconectá</b> el USB una vez.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>Notas</h2>
+    <ul>
+      <li>No borra toda la flash por defecto (mantiene NVS). Para borrado total, usá la opción <i>Erase device</i> del diálogo.</li>
+      <li>Alternativa por terminal: <code>tools/flash.sh /dev/ttyACM0</code> (arduino-cli).</li>
+      <li>El APK de la app Android está en <a href="https://github.com/jeremiaspala/ghosttracker-heltec/releases">Releases</a>.</li>
+    </ul>
+  </div>
+
+  <footer>GhostTracker · nerdadas.com · Uso sobre equipo y red propios, aislados.</footer>
+</div>
+</body>
+</html>

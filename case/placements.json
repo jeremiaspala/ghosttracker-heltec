@@ -1,0 +1,93 @@
+{
+  "case_outer": {
+    "x": 86.76,
+    "y": 95.2,
+    "z": 27.2
+  },
+  "wall": 2.6,
+  "floor": 2.6,
+  "clearance": 0.2,
+  "base_height": 18.6,
+  "lid_height": 8.6,
+  "screws": {
+    "type": "M3 self-tapping x 10mm (cabeza avellanada)",
+    "count": 4,
+    "positions_xy": [
+      [
+        6.0,
+        6.0
+      ],
+      [
+        80.8,
+        6.0
+      ],
+      [
+        6.0,
+        89.2
+      ],
+      [
+        80.8,
+        89.2
+      ]
+    ]
+  },
+  "components": {
+    "heltec_board": {
+      "cx": 46.1,
+      "cy": 38.3,
+      "w": 28.06,
+      "l": 65.48,
+      "mount": "4 postes self-tap M3, TFT hacia +Y (ventana)"
+    },
+    "holder_18650": {
+      "cx": 72.4,
+      "cy": 47.6,
+      "w": 20.5,
+      "l": 77.0,
+      "mount": "compartimento con tabiques, celda +X"
+    },
+    "nrf24": {
+      "cx": 17.1,
+      "cy": 76.6,
+      "w": 15.5,
+      "l": 29.0,
+      "mount": "bandeja -X superior, header hacia la placa (+X), antena hacia +Y"
+    },
+    "microsd": {
+      "cx": 17.1,
+      "cy": 18.1,
+      "w": 24.0,
+      "l": 25.0,
+      "mount": "bandeja -X inferior, ranura de tarjeta a la pared -X"
+    }
+  },
+  "cutouts": {
+    "usb_c": {
+      "wall": "-Y",
+      "cx": 46.1,
+      "z": 8.6,
+      "w": 11.0,
+      "h": 5.5
+    },
+    "lora_sma": {
+      "wall": "+Y",
+      "cx": 46.1,
+      "z": 14.6,
+      "d": 7.0
+    },
+    "tft_win": {
+      "lid": true,
+      "cx": 46.1,
+      "cy": 62.1,
+      "w": 23.0,
+      "h": 12.0
+    },
+    "sd_slot": {
+      "wall": "-X",
+      "cy": 18.1,
+      "z": 7.6,
+      "w": 15.0,
+      "h": 3.0
+    }
+  }
+}

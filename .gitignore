@@ -1,0 +1,29 @@
+# Build artifacts
+build/
+*.bin
+*.elf
+*.map
+# ...salvo los binarios servidos por el web flasher (deben versionarse para GitHub Pages)
+!docs/webflash/firmware/*.bin
+/firmware/.pio/
+/firmware/build/
+/sketches/**/build/
+
+# Android
+app-android/.gradle/
+app-android/build/
+app-android/app/build/
+app-android/local.properties
+app-android/.idea/
+*.apk
+*.aab
+*.keystore
+
+# Python venv / tooling
+venv/
+__pycache__/
+
+# OS
+.DS_Store
+Thumbs.db
+tools/.venv/

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Consola serial GhostTracker. Uso: ./tools/gt [/dev/ttyACM0]
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec "$DIR/.venv/bin/python" "$DIR/gtconsole.py" "$@"

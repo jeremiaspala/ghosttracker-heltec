@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GhostTracker — Guía de armado de la carcasa</title>
+<style>
+  :root{--bg:#0f1115;--card:#171a21;--ink:#e7ecf3;--mut:#9aa5b1;--acc:#80ed99;--acc2:#59b2ff;--line:#2a2f3a;--warn:#ffb86b;--bad:#ff7a90}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+  header{padding:32px 20px;text-align:center;background:linear-gradient(160deg,#1b2430,#0f1115);border-bottom:1px solid var(--line)}
+  header h1{margin:0;font-size:28px}
+  header p{margin:6px 0 0;color:var(--mut)}
+  .wrap{max-width:900px;margin:0 auto;padding:20px}
+  section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:18px 0}
+  h2{margin:.1em 0 .5em;font-size:21px;color:var(--acc)}
+  h3{color:var(--acc2);margin:1.1em 0 .3em;font-size:16px}
+  img{max-width:100%;border-radius:10px;border:1px solid var(--line);background:#fff;display:block;margin:10px 0}
+  table{border-collapse:collapse;width:100%;margin:10px 0;font-size:14px}
+  th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+  th{background:#1f2530;color:var(--acc2)}
+  code{background:#0c0e12;border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:13px}
+  .pill{display:inline-block;font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);color:var(--mut);margin-right:6px}
+  .warn{color:var(--warn)}.bad{color:var(--bad)}.ok{color:var(--acc)}
+  ol li,ul li{margin:4px 0}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+  .kv{background:#0c0e12;border:1px solid var(--line);border-radius:10px;padding:10px}
+  .kv b{display:block;color:var(--acc2);font-size:13px}
+  .kv span{color:var(--mut);font-size:12px}
+  footer{color:var(--mut);text-align:center;padding:26px 16px;font-size:13px;border-top:1px solid var(--line)}
+  a{color:var(--acc2)}
+  .note{border-left:3px solid var(--acc2);padding:8px 12px;background:#12161d;border-radius:0 8px 8px 0;margin:10px 0;color:var(--mut)}
+  .note.w{border-color:var(--warn)}.note.b{border-color:var(--bad)}
+</style>
+</head>
+<body>
+<header>
+  <h1>👻 GhostTracker — Carcasa</h1>
+  <p>Guía de armado · Heltec Wireless Tracker + 18650 + nRF24L01+ + bahía microSD</p>
+  <p><span class="pill">Exterior 86.8 × 95.2 × 27.2 mm</span><span class="pill">2 piezas FDM</span><span class="pill">PETG/PLA</span></p>
+</header>
+<div class="wrap">
+
+<section>
+  <h2>Propósito</h2>
+  <p>GhostTracker es un "Flipper" propio sobre la Heltec Wireless Tracker: firmware de ciberseguridad/mesh (WiFi, BLE, LoRa, GPS) controlable por <b>botón + pantalla</b> (standalone), por <b>USB serial</b> y por <b>app Android (BLE)</b>. La carcasa aloja la placa + batería 18650 + el módulo nRF24 (jammer 2.4 GHz) y deja lugar para una microSD futura.</p>
+  <div class="note b">Equipo propio, uso sobre red/equipos propios y aislados. El nRF24 (jammer de RF) es indiscriminado y su operación suele ser ilegal: solo banco aislado.</div>
+</section>
+
+<section>
+  <h2>Plano interno (dónde va cada parte)</h2>
+  <img src="plan_annotated.png" alt="Plano interno anotado">
+  <p>Layout en 3 columnas (vista de planta, −X izquierda → +X derecha):</p>
+  <ul>
+    <li><b>Columna −X (módulos):</b> <b>nRF24</b> arriba (lado antena, chip hacia +Y) y <b>microSD</b> abajo (slot mirando a la pared −X, con ranura para meter/sacar la tarjeta sin abrir).</li>
+    <li><b>Columna centro:</b> <b>placa Heltec</b> sobre 4 postes, TFT hacia la ventana de la tapa, USB-C a la pared −Y.</li>
+    <li><b>Columna +X:</b> <b>holder 18650</b> sujeto por tabiques, + hacia el lado USB.</li>
+  </ul>
+  <p><b>Recortes:</b> USB-C (pared −Y) · antena LoRa SMA + collar (pared +Y) · ranura microSD (pared −X) · ventana TFT (tapa). Tornillos M3 en las 4 esquinas. Coordenadas exactas en <code>placements.json</code>.</p>
+</section>
+
+<section>
+  <h2>Lista de materiales (BOM)</h2>
+  <table>
+    <tr><th>Cant</th><th>Ítem</th><th>Notas</th></tr>
+    <tr><td>1</td><td>Heltec Wireless Tracker</td><td>ESP32-S3, LoRa SX1262, GPS UC6580, TFT ST7735</td></tr>
+    <tr><td>1</td><td>Holder 18650</td><td>~77 × 20.5 × 19 mm</td></tr>
+    <tr><td>1</td><td>Celda 18650 <b>protegida</b></td><td>3.7 V. Protegida o confiar en la protección de la placa</td></tr>
+    <tr><td>1</td><td>nRF24L01+ (chip antena)</td><td>variante normal (no +PA+LNA)</td></tr>
+    <tr><td>1</td><td>Cap 10 µF</td><td>entre VCC-GND del nRF24, pegado al módulo</td></tr>
+    <tr><td>1</td><td>Antena LoRa SMA/u.FL</td><td>sale por el collar +Y</td></tr>
+    <tr><td>4</td><td><b>Tornillos M3 × 10 mm self-tapping, avellanados</b></td><td>unión tapa-base</td></tr>
+    <tr><td>1</td><td>(futuro) breakout microSD SPI <b>3.3 V</b></td><td>"for ESP32 / 3.3V" — evitar 5V con AMS1117</td></tr>
+  </table>
+  <p>Filamento: <b>PETG</b> (robusto para campo) o PLA. Olivo/negro/tan para el look radio/militar.</p>
+</section>
+
+<section>
+  <h2>Impresión (Bambu A1/A2, boquilla 0.4)</h2>
+  <table>
+    <tr><th>Parámetro</th><th>base.stl</th><th>lid.stl</th></tr>
+    <tr><td>Orientación</td><td>cavidad <b>hacia arriba</b> (piso sobre la cama)</td><td>cara interna <b>hacia arriba</b></td></tr>
+    <tr><td>Soportes</td><td class="ok">No</td><td class="warn">Solo bajo el bisel de la ventana TFT y el avellanado de tornillos ("on build plate only")</td></tr>
+    <tr><td>Capa</td><td>0.2 mm</td><td>0.2 mm</td></tr>
+    <tr><td>Perímetros / relleno</td><td>3 / 15–20%</td><td>3 / 15–20%</td></tr>
+  </table>
+  <ul>
+    <li>El <b>collar de antena</b> (+Y) imprime sin soporte (puente corto).</li>
+    <li><b>Ranura microSD</b> (−X) y <b>recorte USB-C</b> (−Y) son aberturas laterales: sin soporte.</li>
+    <li>Holgura de encastre ya incluida: <code>CLR = 0.20 mm/cara</code>. Flojo → bajá a 0.15; no entra → subí a 0.25, en <code>gen_case.py</code>.</li>
+  </ul>
+  <div class="grid">
+    <div class="kv"><b>Exterior</b><span>86.8 × 95.2 × 27.2 mm</span></div>
+    <div class="kv"><b>Placa</b><span>65.48 × 28.06 mm, 4 postes</span></div>
+    <div class="kv"><b>Tornillos</b><span>M3×10 self-tap, ×4</span></div>
+  </div>
+  <img src="base_iso.png" alt="Base 3D">
+  <img src="lid_iso.png" alt="Tapa 3D">
+</section>
+
+<section>
+  <h2>Cableado (soldadura)</h2>
+  <img src="wiring.png" alt="Esquemático de conexiones">
+  <p>Bus SPI <b>compartido</b> con el LoRa SX1262 (el LoRa usa NSS=8; cada módulo tiene su propio CS):</p>
+  <table>
+    <tr><th>Señal</th><th>Heltec (GPIO)</th><th>nRF24</th><th>microSD (futuro)</th></tr>
+    <tr><td>3V3</td><td>3V3</td><td>VCC</td><td>VCC</td></tr>
+    <tr><td>GND</td><td>GND</td><td>GND</td><td>GND</td></tr>
+    <tr><td>SCK</td><td><b>GPIO9</b></td><td>SCK</td><td>SCK</td></tr>
+    <tr><td>MOSI</td><td><b>GPIO10</b></td><td>MOSI</td><td>MOSI/DI</td></tr>
+    <tr><td>MISO</td><td><b>GPIO11</b></td><td>MISO</td><td>MISO/DO</td></tr>
+    <tr><td>CS/CSN</td><td>nRF24→<b>GPIO7</b> · SD→<b>GPIO4</b></td><td>CSN</td><td>CS</td></tr>
+    <tr><td>CE</td><td><b>GPIO6</b></td><td>CE</td><td>—</td></tr>
+  </table>
+  <p><b>Batería:</b> holder <b>+ → BAT+</b>, holder <b>− → BAT−/GND</b>. La Heltec carga la celda por USB (cargador onboard).</p>
+  <div class="note w">Cap 10 µF entre VCC-GND del nRF24 o resetea bajo carga RF. Usá celda 18650 <b>protegida</b>.</div>
+  <div class="note">nRF24 y microSD comparten SCK/MOSI/MISO; solo cambian el CS → se pueden montar ambos. GPIO6/7 chocan con pines candidatos de NFC/subghz: montá un set de módulos por vez o reasigná. El firmware autodetecta el nRF24 (<code>rf24.test</code> → <code>rf24=1</code>).</div>
+</section>
+
+<section>
+  <h2>Pasos de armado</h2>
+  <ol>
+    <li>Imprimí <code>base.stl</code> y <code>lid.stl</code>. Limpiá soportes del bisel TFT y avellanados.</li>
+    <li>Soldá los módulos a la placa según la tabla (cables cortos; dejá el cap del nRF24).</li>
+    <li>Encajá el nRF24 y (si lo tenés) la microSD en sus bandejas −X. Verificá que el slot SD quede frente a la ranura.</li>
+    <li>Atornillá la placa a los 4 postes (TFT hacia la ventana).</li>
+    <li>Colocá el holder 18650 en la columna +X; soldá +/− a los pads de batería. Meté la celda.</li>
+    <li>Enroscá la antena LoRa por el collar +Y. Pasá el USB-C por su recorte.</li>
+    <li>Cerrá con la tapa y poné los <b>4 tornillos M3 × 10</b>.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>Regenerar / ajustar</h2>
+  <p><code>python3 gen_case.py</code> → <code>base.stl</code>, <code>lid.stl</code>, <code>placements.json</code><br>
+  <code>python3 render_case.py</code> → <code>plan_annotated.png</code> + vistas 3D<br>
+  <code>python3 wiring_gen.py</code> → <code>wiring.png</code></p>
+  <p>Parámetros clave en <code>gen_case.py</code>: <code>CLR</code> (holgura), <code>WALL/FLOOR</code>, <code>IX/IY/IZ</code> (cavidad), tamaños de componentes, recortes. Todo en mm.</p>
+</section>
+
+</div>
+<footer>
+  GhostTracker · firmware + app Android propios para la Heltec Wireless Tracker ·
+  <a href="https://github.com/jeremiaspala/ghosttracker-heltec">github.com/jeremiaspala/ghosttracker-heltec</a>
+</footer>
+</body>
+</html>

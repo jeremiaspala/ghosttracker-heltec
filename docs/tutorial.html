@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>GhostTracker · Tutorial</title>
+<meta name="description" content="Tutorial interactivo del proyecto GhostTracker: firmware tipo Flipper Zero para la placa Heltec Wireless Tracker (ESP32-S3, LoRa SX1262, GPS, pantalla). Recreación gráfica SVG de la placa, narración por voz, funciones tipo WiFi Pineapple (cosecha de probe requests, evil portal), captura de handshake, control por botón/serial/app Android BLE y laboratorios sobre red propia.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0f1115; --surface:#171a21; --surface2:#1f2430; --border:#2b313d;
+  --text:#e7eaf0; --muted:#9aa4b2; --accent:#4ade80; --accent2:#38bdf8;
+  --warn:#fbbf24; --danger:#f87171; --mono:'JetBrains Mono',ui-monospace,monospace;
+  --radius:14px; --maxw:860px;
+}
+:root:not([data-theme="dark"]){}
+@media (prefers-color-scheme: light){
+  :root:not([data-theme="dark"]){
+    --bg:#f6f7f9; --surface:#ffffff; --surface2:#eef1f5; --border:#dce1e8;
+    --text:#161a20; --muted:#5b6673; --accent:#16a34a; --accent2:#0284c7;
+  }
+}
+:root[data-theme="light"]{
+  --bg:#f6f7f9; --surface:#ffffff; --surface2:#eef1f5; --border:#dce1e8;
+  --text:#161a20; --muted:#5b6673; --accent:#16a34a; --accent2:#0284c7;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font-family:'Inter',system-ui,sans-serif;
+  line-height:1.55;-webkit-font-smoothing:antialiased}
+header.top{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 88%,transparent);
+  backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
+.wrap{max-width:var(--maxw);margin:0 auto;padding:0 16px}
+.brand{display:flex;align-items:center;gap:10px;padding:14px 16px;max-width:var(--maxw);margin:0 auto}
+.logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,var(--accent),var(--accent2));
+  display:grid;place-items:center;color:#0a0d12;font-weight:800;font-size:16px;flex:none}
+.brand h1{font-size:17px;margin:0;font-weight:800;letter-spacing:.2px}
+.brand .sub{font-size:12px;color:var(--muted)}
+nav.tabs{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x proximity;padding:0 16px 10px;
+  max-width:var(--maxw);margin:0 auto;-ms-overflow-style:none;scrollbar-width:none}
+nav.tabs::-webkit-scrollbar{display:none}
+nav.tabs button{scroll-snap-align:start;white-space:nowrap;border:1px solid var(--border);
+  background:var(--surface);color:var(--muted);padding:7px 13px;border-radius:999px;font-size:13px;
+  font-weight:600;cursor:pointer;font-family:inherit}
+nav.tabs button[aria-selected="true"]{background:var(--accent);color:#07130c;border-color:transparent}
+main{max-width:var(--maxw);margin:0 auto;padding:18px 16px 80px}
+section{display:none;animation:fade .25s ease}
+section.active{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+h2{font-size:22px;margin:.2em 0 .5em;font-weight:800}
+h3{font-size:16px;margin:1.3em 0 .4em;font-weight:600;color:var(--accent2)}
+p{color:var(--text)}
+.muted{color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+  padding:16px;margin:12px 0}
+.grid{display:grid;gap:12px}
+@media(min-width:620px){.grid.two{grid-template-columns:1fr 1fr}}
+.pill{display:inline-block;font-size:11px;font-weight:600;padding:2px 9px;border-radius:999px;
+  background:var(--surface2);color:var(--muted);border:1px solid var(--border)}
+.ok{color:var(--accent)} .no{color:var(--danger)} .warnc{color:var(--warn)}
+code,kbd{font-family:var(--mono);font-size:.86em;background:var(--surface2);padding:2px 6px;border-radius:6px}
+pre{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px;
+  overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.5;position:relative}
+pre code{background:none;padding:0}
+.copybtn{position:absolute;top:8px;right:8px;font-size:11px;padding:3px 8px;border-radius:6px;
+  border:1px solid var(--border);background:var(--surface);color:var(--muted);cursor:pointer;font-family:inherit}
+table{width:100%;border-collapse:collapse;font-size:13.5px;margin:8px 0}
+th,td{text-align:left;padding:8px 9px;border-bottom:1px solid var(--border);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:12px}
+td code{font-size:12px}
+.callout{border-left:3px solid var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent);
+  padding:10px 14px;border-radius:0 10px 10px 0;margin:12px 0;font-size:14px}
+.callout.danger{border-color:var(--danger);background:color-mix(in srgb,var(--danger) 10%,transparent)}
+.callout.info{border-color:var(--accent2);background:color-mix(in srgb,var(--accent2) 10%,transparent)}
+.lab{border:1px solid var(--border);border-radius:var(--radius);margin:12px 0;overflow:hidden}
+.lab summary{cursor:pointer;padding:14px 16px;font-weight:600;background:var(--surface);
+  display:flex;align-items:center;gap:10px;list-style:none}
+.lab summary::-webkit-details-marker{display:none}
+.lab summary .n{width:26px;height:26px;border-radius:7px;background:var(--surface2);display:grid;
+  place-items:center;font-size:13px;color:var(--accent);flex:none;border:1px solid var(--border)}
+.lab[open] summary{border-bottom:1px solid var(--border)}
+.lab .body{padding:4px 16px 14px}
+ul{padding-left:20px} li{margin:3px 0}
+.foot{text-align:center;color:var(--muted);font-size:12px;padding:24px 0}
+.themebtn{margin-left:auto;background:var(--surface);border:1px solid var(--border);color:var(--muted);
+  border-radius:8px;padding:6px 10px;cursor:pointer;font-size:13px}
+a{color:var(--accent2)}
+.kv{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
+.kv span{font-size:12px;background:var(--surface2);border:1px solid var(--border);padding:3px 8px;border-radius:7px}
+.kv span.a{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,var(--border))}
+.device{max-width:320px;margin:8px auto;display:block}
+.device text{font-family:'Inter',sans-serif;fill:var(--text)}
+.device .lead{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 2;opacity:.7}
+.device .lbl{font-size:10px;font-weight:600;fill:var(--text)}
+.device .lbl.a{fill:var(--accent)} .device .lbl.b{fill:var(--accent2)}
+.pcb{fill:#17493a;stroke:#0c2b21;stroke-width:1.5}
+:root[data-theme="light"] .pcb{fill:#1c6b50}
+@media(prefers-color-scheme:light){:root:not([data-theme="dark"]) .pcb{fill:#1c6b50}}
+.silk{fill:none;stroke:#7fd9b7;stroke-width:1;opacity:.45}
+.shield{fill:#b9c2cc;stroke:#8a95a1;stroke-width:1}
+.shield2{fill:#9aa6b2}
+.screen{fill:#0a0d12;stroke:#000;stroke-width:1}
+.pin{fill:#e3c04a}
+.btn{fill:#2b3340;stroke:#9aa4b2;stroke-width:1.2}
+.usb{fill:#c9d2db;stroke:#8a95a1;stroke-width:1}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;justify-content:center;font-size:12px;color:var(--muted);margin:6px 0 2px}
+.legend b{color:var(--text);font-weight:600}
+figure{margin:12px 0}
+figcaption{text-align:center;font-size:12px;color:var(--muted);margin-top:4px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="logo">G</div>
+    <div>
+      <h1>GhostTracker</h1>
+      <div class="sub">Flipper propio · Heltec Wireless Tracker</div>
+    </div>
+    <button class="themebtn" id="voice" title="Narrar esta sección" style="margin-left:auto">🔊 Narrar</button>
+    <button class="themebtn" id="theme" style="margin-left:6px">◐</button>
+  </div>
+  <nav class="tabs" id="tabs"></nav>
+</header>
+<main>
+
+<section data-tab="Inicio">
+  <h2>Tu propio "Flipper" sobre la Heltec Wireless Tracker</h2>
+  <p class="muted">Firmware de ciberseguridad/mesh + app Android, sobre ESP32-S3 con LoRa SX1262, GPS UC6580 y pantalla ST7735. Control por <b>botón</b>, <b>USB serial</b> y <b>app por BLE</b>.</p>
+  <div class="grid two">
+    <div class="card"><span class="pill">Radios validadas</span>
+      <p style="margin:.5em 0 0">WiFi · BLE · LoRa SX1262 · GPS · TFT 160×80. Las cinco probadas en banco.</p></div>
+    <div class="card"><span class="pill">Estado</span>
+      <p style="margin:.5em 0 0">Firmware MVP + app Android compilando. Cross-test por BLE sin crashes.</p></div>
+  </div>
+  <div class="callout info">Este tutorial es el manual visual. El detalle técnico vive en el repo privado: <code>README.md</code>, <code>docs/MANUAL.md</code>, <code>docs/LABS.md</code>, <code>docs/HARDWARE.md</code>, <code>docs/PROTOCOL.md</code>.</div>
+  <h3>Qué SÍ hace</h3>
+  <div class="kv">
+    <span>WiFi: scan</span><span>deauth (AP propio)</span><span>beacon spam</span><span>wardriving+GPS</span>
+    <span class="a">sniffer + probe harvest</span><span class="a">evil portal / rogue AP</span><span>handshake/EAPOL</span>
+    <span>BLE: scan</span><span>LoRa: rssi/sniff/tx</span><span>GPS multiconstelación</span>
+  </div>
+  <p class="muted" style="font-size:13px;margin-top:4px">Incluye funciones estilo <b>WiFi Pineapple</b>: cosecha de probe requests y evil twin con captive portal (solo red propia).</p>
+  <h3>Qué NO (falta hardware)</h3>
+  <div class="kv">
+    <span class="no">Sub-GHz 433 OOK</span><span class="no">Infrarrojo</span><span class="no">NFC</span><span class="no">RFID 125kHz</span><span class="no">iButton</span>
+  </div>
+  <p class="muted" style="font-size:13px">La placa no tiene CC1101, LED IR, PN532 ni antena LF. El SX1262 llega a 433/868/915 en LoRa/FSK pero no replica el sub-GHz OOK de Flipper.</p>
+</section>
+
+<section data-tab="Hardware">
+  <h2>Hardware y pines</h2>
+  <p class="muted">ESP32-S3 rev v0.2 · 8MB flash · sin PSRAM · USB nativo (HWCDC). Pines validados en banco.</p>
+  <figure>
+  <svg class="device" viewBox="0 0 300 440" role="img" aria-label="Recreación gráfica de la placa Heltec Wireless Tracker">
+    <!-- antena LoRa externa -->
+    <line x1="210" y1="54" x2="258" y2="20" stroke="#444" stroke-width="3"/>
+    <rect x="252" y="6" width="9" height="26" rx="3" fill="#2b3340" stroke="#9aa4b2"/>
+    <circle cx="210" cy="54" r="5" fill="#c9d2db" stroke="#8a95a1"/>
+    <line class="lead" x1="256" y1="19" x2="276" y2="40"/>
+    <text class="lbl a" x="214" y="40">Antena LoRa</text>
+    <!-- cuerpo PCB -->
+    <rect class="pcb" x="60" y="48" width="150" height="360" rx="12"/>
+    <!-- fila de pines laterales -->
+    <g class="pin">
+      <!-- izquierda -->
+      <rect x="54" y="120" width="8" height="7" rx="1.5"/><rect x="54" y="135" width="8" height="7" rx="1.5"/>
+      <rect x="54" y="150" width="8" height="7" rx="1.5"/><rect x="54" y="165" width="8" height="7" rx="1.5"/>
+      <rect x="54" y="180" width="8" height="7" rx="1.5"/><rect x="54" y="195" width="8" height="7" rx="1.5"/>
+      <rect x="54" y="210" width="8" height="7" rx="1.5"/><rect x="54" y="225" width="8" height="7" rx="1.5"/>
+      <!-- derecha -->
+      <rect x="208" y="120" width="8" height="7" rx="1.5"/><rect x="208" y="135" width="8" height="7" rx="1.5"/>
+      <rect x="208" y="150" width="8" height="7" rx="1.5"/><rect x="208" y="165" width="8" height="7" rx="1.5"/>
+      <rect x="208" y="180" width="8" height="7" rx="1.5"/><rect x="208" y="195" width="8" height="7" rx="1.5"/>
+      <rect x="208" y="210" width="8" height="7" rx="1.5"/><rect x="208" y="225" width="8" height="7" rx="1.5"/>
+    </g>
+    <!-- pantalla TFT (landscape, mock UI) -->
+    <rect class="screen" x="78" y="60" width="114" height="64" rx="4"/>
+    <rect x="82" y="64" width="106" height="12" rx="2" fill="#1d4ed8"/>
+    <text x="86" y="73" style="font-size:8px;font-weight:700" fill="#fff">GT  BLE</text>
+    <text x="150" y="73" style="font-size:8px;font-weight:700" fill="#4ade80">fix0 s3</text>
+    <rect x="82" y="80" width="106" height="9" rx="1.5" fill="#22d3ee"/>
+    <text x="85" y="87" style="font-size:7px;font-weight:700" fill="#07130c">WiFi Scan</text>
+    <text x="85" y="98" style="font-size:7px" fill="#e7eaf0">BLE Scan</text>
+    <text x="85" y="107" style="font-size:7px" fill="#e7eaf0">LoRa RSSI</text>
+    <text x="85" y="116" style="font-size:7px" fill="#e7eaf0">GPS Status</text>
+    <line class="lead" x1="78" y1="92" x2="40" y2="92"/>
+    <text class="lbl b" x="8" y="89">Pantalla</text><text class="lbl b" x="8" y="100">ST7735</text>
+    <!-- ESP32-S3 shield -->
+    <rect class="shield" x="92" y="140" width="86" height="66" rx="3"/>
+    <rect class="shield2" x="100" y="150" width="70" height="46" rx="2"/>
+    <text x="135" y="177" style="font-size:9px;font-weight:700" fill="#333" text-anchor="middle">ESP32-S3</text>
+    <line class="lead" x1="178" y1="150" x2="250" y2="150"/>
+    <text class="lbl" x="226" y="140">ESP32-S3</text>
+    <!-- GPS -->
+    <rect x="98" y="220" width="74" height="40" rx="3" fill="#2b3340" stroke="#9aa4b2"/>
+    <text x="135" y="244" style="font-size:9px;font-weight:700" fill="#cfd8e3" text-anchor="middle">GPS UC6580</text>
+    <line class="lead" x1="98" y1="240" x2="40" y2="250"/>
+    <text class="lbl a" x="8" y="247">GNSS</text><text class="lbl a" x="8" y="258">GPS</text>
+    <!-- botones -->
+    <circle class="btn" cx="78" cy="300" r="10"/><text x="60" y="326" class="lbl" text-anchor="middle" style="font-size:9px">USER</text>
+    <circle class="btn" cx="192" cy="300" r="10"/><text x="210" y="326" class="lbl" text-anchor="middle" style="font-size:9px">RESET</text>
+    <!-- LED -->
+    <circle cx="135" cy="300" r="4" fill="#4ade80"/><text x="135" y="322" class="lbl a" text-anchor="middle" style="font-size:8px">LED</text>
+    <!-- USB-C -->
+    <rect class="usb" x="112" y="398" width="46" height="18" rx="6"/>
+    <rect x="120" y="416" width="30" height="10" rx="3" fill="#8a95a1"/>
+    <text x="135" y="411" style="font-size:8px;font-weight:700" fill="#333" text-anchor="middle">USB-C</text>
+    <line class="lead" x1="158" y1="407" x2="240" y2="407"/>
+    <text class="lbl" x="214" y="404">USB nativo</text>
+  </svg>
+  <figcaption>Recreación de la Heltec Wireless Tracker (esquemática, no a escala).</figcaption>
+  </figure>
+  <div class="legend">
+    <span><b style="color:var(--accent2)">▣</b> Pantalla ST7735</span>
+    <span><b>▣</b> ESP32-S3</span>
+    <span><b style="color:var(--accent)">▣</b> GPS UC6580</span>
+    <span><b style="color:var(--accent)">▬</b> Antena LoRa</span>
+    <span><b>●</b> USER / RESET</span>
+  </div>
+  <table>
+    <tr><th>Subsistema</th><th>Pines</th></tr>
+    <tr><td>Vext (power periféricos)</td><td><code>GPIO3</code> HIGH (GNSS + TFT)</td></tr>
+    <tr><td>TFT ST7735 <span class="muted">(bus SPI propio)</span></td><td>CS38 · RST39 · DC40 · SCLK41 · MOSI42 · BL21</td></tr>
+    <tr><td>LoRa SX1262 <span class="muted">(bus SPI propio)</span></td><td>NSS8 · SCK9 · MOSI10 · MISO11 · RST12 · BUSY13 · DIO1 14</td></tr>
+    <tr><td>GNSS UC6580 (UART 115200)</td><td>NMEA→MCU <b>RX=33</b> · TX=34 · RST=35</td></tr>
+    <tr><td>LED / botón USER</td><td>LED=18 · USER=<code>GPIO0</code></td></tr>
+  </table>
+  <div class="callout">El driver que enciende la pantalla es el <b>HT_st7735 oficial de Heltec</b> (aislado). El Adafruit_ST7735 no la prende. Tras flashear se hace un <b>power-cycle de Vext</b> o la pantalla queda negra.</div>
+  <div class="callout info">Serial USB es HWCDC: <code>cat</code>/<code>screen</code> no muestran nada. Leer con <b>pyserial + DTR</b>.</div>
+</section>
+
+<section data-tab="Flashear">
+  <h2>Compilar y flashear</h2>
+  <p class="muted">Toolchain: arduino-cli + core <code>esp32:esp32</code>. FQBN <code>esp32:esp32:heltec_wireless_tracker</code>.</p>
+  <pre><code># librerías (una vez)
+arduino-cli lib install "Adafruit GFX Library" RadioLib
+
+# compilar y flashear el firmware
+arduino-cli compile --fqbn esp32:esp32:heltec_wireless_tracker firmware/GhostTracker
+arduino-cli upload -p /dev/ttyACM0 --fqbn esp32:esp32:heltec_wireless_tracker firmware/GhostTracker</code></pre>
+  <h3>Modo descarga (si falla)</h3>
+  <p>Mantener <kbd>USER</kbd> → apretar <kbd>RESET</kbd> → soltar <kbd>RESET</kbd> → soltar <kbd>USER</kbd>. Normalmente no hace falta.</p>
+  <h3>Leer el serial</h3>
+  <pre><code>python -c "import serial;s=serial.Serial('/dev/ttyACM0',115200);s.dtr=True
+print(s.readline())"</code></pre>
+</section>
+
+<section data-tab="Controles">
+  <h2>Cómo se controla</h2>
+  <div class="card">
+    <h3 style="margin-top:0">Botón USER (GPIO0)</h3>
+    <ul>
+      <li><b>Pulsación corta</b>: mover selección en el menú / volver desde una vista.</li>
+      <li><b>Pulsación larga (≥0.6s)</b>: ejecutar la opción.</li>
+    </ul>
+    <div class="kv"><span>WiFi Scan</span><span>BLE Scan</span><span>LoRa RSSI</span><span>LoRa Sniff</span><span>GPS Status</span><span>Wardrive</span><span>Info</span></div>
+    <p class="muted" style="font-size:13px">RESET = reset de hardware. Son los dos únicos botones físicos.</p>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">App Android (BLE)</h3>
+    <p>La placa anuncia <code>GhostTracker</code> con Nordic UART Service. La app (o nRF Connect) conecta, se suscribe a notify y envía comandos. Instalación del APK en el teléfono Android de pruebas en <code>app-android/README.md</code>.</p>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">USB Serial</h3>
+    <p>Mismos comandos que por BLE, escritos por el puerto a 115200 (pyserial+DTR).</p>
+  </div>
+  <div class="callout info">Coexistencia: hay una sola radio 2.4GHz. Con BLE conectado, un <code>wifi.scan</code> tarda ~8-10s (modem-sleep). Normal.</div>
+</section>
+
+<section data-tab="Comandos">
+  <h2>Comandos</h2>
+  <p class="muted">Texto terminado en salto de línea. Respuestas: <code>OK|</code> <code>ERR|</code> <code>EVT|</code> y filas de datos.</p>
+  <table>
+    <tr><th>Comando</th><th>Qué hace</th></tr>
+    <tr><td><code>sys.info</code> / <code>sys.status</code></td><td>info / estado (uptime, BLE, fix GPS)</td></tr>
+    <tr><td><code>wifi.scan</code></td><td>lista APs → <code>AP|…</code></td></tr>
+    <tr><td><code>wifi.allow &lt;bssid&gt;</code></td><td>habilita un BSSID para deauth</td></tr>
+    <tr><td><code>wifi.deauth.start &lt;bssid&gt; [ch]</code></td><td>deauth (solo si está en allowlist)</td></tr>
+    <tr><td><code>wifi.beacon.start &lt;a,b,c&gt;</code></td><td>beacon spam de SSIDs</td></tr>
+    <tr><td><code>wifi.sniff.start [ch|hop]</code></td><td>sniffer (Pineapple): <code>SNIFF|…</code> + <code>PROBE|mac|ssid</code> + EAPOL</td></tr>
+    <tr><td><code>wifi.portal.start &lt;ssid&gt;</code></td><td>rogue AP + captive portal → <code>PORTAL|user|pass</code></td></tr>
+    <tr><td><code>ble.spam.start [apple|google|win|all]</code></td><td>spam de popups de emparejamiento BLE</td></tr>
+    <tr><td><code>wifi.karma.start</code></td><td>Karma/PineAP: aprende probes y los beaconea</td></tr>
+    <tr><td><code>wifi.pcap.start [ch]</code></td><td>AP + TCP :4444, stream pcap → Wireshark</td></tr>
+    <tr><td><code>lora.scan</code> · <code>lora.ping</code></td><td>espectro RSSI · ping entre nodos</td></tr>
+    <tr><td><code>wifi.beacon.flood</code></td><td>flood de SSIDs aleatorios (Marauder)</td></tr>
+    <tr><td><code>ble.track</code></td><td>detector de trackers/AirTags (defensivo)</td></tr>
+    <tr><td><code>sys.batt</code></td><td>estado de la batería</td></tr>
+    <tr><td><code>mesh.start [freq]</code></td><td>decoder Meshtastic (canal por defecto) → <code>MESH|…|TEXT|…</code></td></tr>
+    <tr><td><code>ir / nfc / subghz</code></td><td><span class="muted">deshabilitados hasta montar el circuito</span></td></tr>
+    <tr><td><code>ble.scan</code></td><td>lista dispositivos BLE</td></tr>
+    <tr><td><code>lora.rssi</code> / <code>lora.freq &lt;MHz&gt;</code></td><td>RSSI / frecuencia (433/868/915)</td></tr>
+    <tr><td><code>lora.sniff.start/stop</code> · <code>lora.tx &lt;txt&gt;</code></td><td>sniff / transmitir</td></tr>
+    <tr><td><code>gps.status</code> · <code>gps.nmea.start/stop</code></td><td>posición / NMEA crudo</td></tr>
+    <tr><td><code>war.start</code> / <code>war.stop</code></td><td>wardriving WiFi+GPS</td></tr>
+  </table>
+  <div class="callout danger"><b>deauth</b> y <b>beacon</b> son ofensivos. El deauth exige <code>wifi.allow</code> previo (allowlist vacía por defecto) → solo contra tu propio AP.</div>
+</section>
+
+<section data-tab="Labs">
+  <h2>Laboratorios cerrados</h2>
+  <p class="muted">Sobre tu propio material: teléfono Android de pruebas (como hotspot/blanco), app Meshtastic, tu red aislada.</p>
+  <details class="lab"><summary><span class="n">0</span> Primer contacto</summary><div class="body">
+    Conectá (BLE o serial), enviá <code>sys.info</code>, <code>sys.status</code>, <code>help</code>. Probá el botón. <b>Esperado:</b> responde y el uptime sube (no se reinicia).</div></details>
+  <details class="lab"><summary><span class="n">1</span> Reconocimiento WiFi</summary><div class="body">
+    Prendé el hotspot del teléfono como <code>LAB-TEST</code>. <code>wifi.scan</code> y encontrá su BSSID/canal/RSSI. <b>Verificá:</b> el BSSID coincide con el MAC del hotspot.</div></details>
+  <details class="lab"><summary><span class="n">2</span> Wardriving + GPS</summary><div class="body">
+    A cielo abierto, esperá <code>fix≥1</code>, <code>war.start</code>, caminá, <code>war.stop</code>. <b>Esperado:</b> filas <code>WARDRIVE</code> con lat/lon reales (bajo techo quedan <code>---</code>).</div></details>
+  <details class="lab"><summary><span class="n">3</span> Deauth controlado (solo tu hotspot)</summary><div class="body">
+    <div class="callout danger" style="margin-top:0">Solo tu hotspot + un cliente propio. Contra terceros es delito.</div>
+    <code>wifi.allow &lt;BSSID&gt;</code> → <code>wifi.deauth.start &lt;BSSID&gt; &lt;ch&gt;</code>. El cliente propio se desconecta. <code>wifi.deauth.stop</code>. <b>Verificá:</b> sin <code>allow</code> da <code>ERR</code>.</div></details>
+  <details class="lab"><summary><span class="n">4</span> Beacon spam</summary><div class="body">
+    <code>wifi.beacon.start Lab-Ghost,Lab-Test</code>; refrescá la lista WiFi del teléfono → aparecen; <code>wifi.beacon.stop</code> → desaparecen.</div></details>
+  <details class="lab"><summary><span class="n">5</span> Reconocimiento BLE</summary><div class="body">
+    <code>ble.scan</code> e identificá tus equipos (reloj, teléfono) por nombre/RSSI acercándolos.</div></details>
+  <details class="lab"><summary><span class="n">6</span> LoRa + Meshtastic</summary><div class="body">
+    <code>lora.rssi</code> en 915 vs <code>lora.freq 868</code>. Con otro nodo propio: <code>lora.sniff.start</code> y mirá <code>LORAPKT</code> mientras tu app Meshtastic manda mensajes en tu malla. <span class="muted">(ves el paquete crudo; va cifrado)</span></div></details>
+  <details class="lab"><summary><span class="n">7</span> GPS fix completo</summary><div class="body">
+    Exterior, <code>gps.nmea.start</code>, esperá <code>fix≥1</code>, <code>gps.status</code> → coordenadas reales.</div></details>
+  <details class="lab"><summary><span class="n">8</span> Probe harvesting (Pineapple recon)</summary><div class="body">
+    <code>wifi.sniff.start hop</code>. Prendé el WiFi de un equipo propio desconectado → mirá <code>SNIFF|…</code> (contadores) y <code>PROBE|mac|ssid</code> (redes que busca). <code>wifi.sniff.stop</code>.</div></details>
+  <details class="lab"><summary><span class="n">9</span> Evil portal / Rogue AP (evil twin)</summary><div class="body">
+    <div class="callout danger" style="margin-top:0">Solo con tu propio teléfono como prueba.</div>
+    <code>wifi.portal.start LAB-Free-WiFi</code>; conectá el teléfono a esa red → salta el captive portal; lo que envíes llega como <code>PORTAL|user|pass</code>. <code>wifi.portal.stop</code>.</div></details>
+  <details class="lab"><summary><span class="n">10</span> Captura de handshake (deauth + sniff)</summary><div class="body">
+    Solo tu hotspot + cliente propio. <code>wifi.sniff.start &lt;canal&gt;</code>, luego <code>wifi.allow</code> + <code>wifi.deauth.start</code> unos segundos y <code>stop</code>. Al reconectar el cliente, el contador <code>eapol</code> de <code>SNIFF|…</code> sube. <span class="muted">(.pcap completo requiere SD)</span></div></details>
+  <details class="lab"><summary><span class="n">11</span> BLE spam (popups de emparejamiento)</summary><div class="body">
+    Solo sobre tus equipos. <code>ble.spam.start apple</code> (iPhone propio) · <code>win</code> (PC Windows) · <code>google</code> · <code>all</code>. <code>ble.spam.stop</code> restaura el advertising de control. <span class="muted">(la MAC no se randomiza → algunos Android deduplican)</span></div></details>
+  <details class="lab"><summary><span class="n">12</span> Station sniffer (quién habla con quién)</summary><div class="body">
+    <code>wifi.sniff.start &lt;canal&gt;</code> con tráfico propio → mirá <code>STA|cliente|AP|rssi</code> y <code>sta=</code> en el resumen. Mapea qué dispositivo usa qué router.</div></details>
+  <details class="lab"><summary><span class="n">13</span> Karma / PineAP (evil twin automático)</summary><div class="body">
+    Solo tus equipos. <code>wifi.karma.start</code>: aprende los SSID que buscan los equipos (<code>KARMA+|…</code>) y los emite como redes falsas. <code>wifi.karma.stop</code>.</div></details>
+  <details class="lab"><summary><span class="n">14</span> Captura a pcap en el celular (Wireshark)</summary><div class="body">
+    <code>wifi.pcap.start &lt;canal&gt;</code> → AP <b>GhostTracker-PCAP</b> (clave <code>ghostcap1234</code>) + TCP <code>192.168.4.1:4444</code>. Conectá el teléfono, guardá el stream a <code>.pcap</code> y abrilo en Wireshark. <code>wifi.pcap.stat</code> muestra el avance. <code>wifi.pcap.stop</code>.</div></details>
+  <details class="lab"><summary><span class="n">15</span> LoRa: espectro y ping</summary><div class="body">
+    <code>lora.scan 902 928 2</code> → <code>LSPEC|freq|rssi</code> (barrido). Con un 2º nodo en <code>lora.sniff.start</code> (auto-pong): <code>lora.ping</code> → RTT del enlace.</div></details>
+  <details class="lab"><summary><span class="n">16</span> Detector de trackers / AirTags</summary><div class="body">
+    <code>ble.track</code> → <code>TRACK|tipo|rssi|addr</code>. Detecta AirTag/FindMy, Tile, SmartTag cerca. <span class="muted">(antena interna: acercá el tracker)</span></div></details>
+  <details class="lab"><summary><span class="n">17</span> Beacon flood</summary><div class="body">
+    <code>wifi.beacon.flood</code> → inunda de SSIDs aleatorios. <code>wifi.beacon.flood.stop</code>. Solo tu entorno.</div></details>
+  <details class="lab"><summary><span class="n">18</span> Batería</summary><div class="body">
+    <code>sys.batt</code> → <code>batt=4.17V (~96%)</code>. Para uso portátil.</div></details>
+  <details class="lab"><summary><span class="n">19</span> Decodificar Meshtastic</summary><div class="body">
+    Tu malla en canal por defecto. <code>mesh.start &lt;freq&gt;</code> (US ~906.875, EU ~869.525) → mandá un mensaje desde la app Meshtastic → <code>MESH|from-&gt;to|…|TEXT|…</code>. El header (quién→quién, saltos) va en claro; el contenido se descifra solo en el canal por defecto (clave pública).</div></details>
+  <details class="lab"><summary><span class="n">20</span> IR / NFC / sub-GHz (futuro)</summary><div class="body">
+    Comandos presentes pero <b>deshabilitados</b> hasta montar el circuito (CC1101 433, PN532 NFC, IR). Ver <code>HARDWARE.md</code> para la compra y el wiring.</div></details>
+</section>
+
+<section data-tab="Video">
+  <h2>Video / grabación</h2>
+  <div class="callout">No puedo grabar un video del hardware físico desde acá. Te dejo el <b>guión con voz</b>: tocá "Narrar guión" y grabás la placa siguiendo la narración. El botón <b>🔊 Narrar</b> de arriba lee cualquier sección en voz alta.</div>
+  <button class="themebtn" id="narrarGuion" style="margin:6px 0 2px;border-color:var(--accent);color:var(--accent)">▶ Narrar guión</button>
+  <h3>Guión sugerido (5-7 min)</h3>
+  <ol>
+    <li><b>Intro (0:00)</b> — mostrar la placa, nombrar radios (WiFi/BLE/LoRa/GPS/pantalla) y el objetivo "Flipper propio".</li>
+    <li><b>Flasheo (0:40)</b> — correr el <code>compile</code>+<code>upload</code>, mostrar la pantalla encendiendo.</li>
+    <li><b>Botón (1:30)</b> — navegar el menú (corto) y ejecutar WiFi Scan (largo).</li>
+    <li><b>App BLE (2:30)</b> — abrir la app en el teléfono Android de pruebas, conectar a GhostTracker, consola en vivo.</li>
+    <li><b>Lab WiFi (3:30)</b> — hotspot LAB-TEST, <code>wifi.scan</code>, señalar el BSSID propio.</li>
+    <li><b>Lab deauth (4:30)</b> — allow + deauth contra el hotspot propio, mostrar la desconexión del cliente. Aclarar el encuadre legal.</li>
+    <li><b>LoRa + GPS (5:30)</b> — <code>lora.rssi</code> y <code>gps.status</code> a cielo abierto.</li>
+    <li><b>Cierre</b> — repo, qué sigue (evil portal, captura handshake, SD).</li>
+  </ol>
+  <p class="muted" style="font-size:13px">Grabá la pantalla del celu con la grabadora nativa de Android y la placa con otra cámara, o apoyá la placa al lado del teléfono en una sola toma.</p>
+</section>
+
+<div class="foot">GhostTracker · proyecto propio · uso sobre equipo y red propios. Ver <code>docs/LEGAL.md</code>.</div>
+</main>
+<script>
+const secs=[...document.querySelectorAll('section')];
+const tabs=document.getElementById('tabs');
+const names=secs.map(s=>s.dataset.tab);
+function slug(n){return n.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}
+names.forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.dataset.i=i;
+  b.onclick=()=>{location.hash=slug(n)};tabs.appendChild(b)});
+const btns=[...tabs.children];
+function show(i){secs.forEach((s,j)=>s.classList.toggle('active',i===j));
+  btns.forEach((b,j)=>b.setAttribute('aria-selected',i===j));
+  if(btns[i])btns[i].scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});
+  window.scrollTo(0,0)}
+function route(){const h=location.hash.slice(1);let i=names.findIndex(n=>slug(n)===h);
+  if(i<0)i=0;show(i)}
+addEventListener('hashchange',route);route();
+// tema
+const tb=document.getElementById('theme');const r=document.documentElement;
+try{const sv=localStorage.getItem('gt-theme');if(sv)r.setAttribute('data-theme',sv)}catch(e){}
+tb.onclick=()=>{const cur=r.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+  const nx=cur==='dark'?'light':'dark';r.setAttribute('data-theme',nx);
+  try{localStorage.setItem('gt-theme',nx)}catch(e){}};
+// ---- narración por voz (Web Speech API, TTS español) ----
+const vbtn=document.getElementById('voice');
+let speaking=false, chosenVoice=null;
+function loadVoices(){const vs=speechSynthesis?.getVoices?.()||[];
+  chosenVoice=vs.find(v=>/^es[-_]?AR/i.test(v.lang))||vs.find(v=>/^es[-_]?(ES|419|MX)/i.test(v.lang))||vs.find(v=>/^es/i.test(v.lang))||null;}
+if(window.speechSynthesis){loadVoices();speechSynthesis.onvoiceschanged=loadVoices;}
+function updVoiceBtn(){vbtn.textContent=speaking?'⏹ Parar':'🔊 Narrar';}
+function stopVoice(){try{speechSynthesis.cancel()}catch(e){}speaking=false;updVoiceBtn();}
+function speak(text){
+  if(!window.speechSynthesis){vbtn.textContent='TTS no disp.';return;}
+  try{
+    speechSynthesis.cancel();
+    // trocear en oraciones evita cortes en textos largos (Android)
+    const parts=text.replace(/\s+/g,' ').trim().match(/[^.!?]+[.!?]*/g)||[text];
+    let i=0;
+    const next=()=>{ if(i>=parts.length){speaking=false;updVoiceBtn();return;}
+      const u=new SpeechSynthesisUtterance(parts[i++]);
+      if(chosenVoice){u.voice=chosenVoice;u.lang=chosenVoice.lang;}else u.lang='es-ES';
+      u.rate=1.03;u.pitch=1;u.onend=next;u.onerror=()=>{speaking=false;updVoiceBtn();};
+      speechSynthesis.speak(u);};
+    speaking=true;updVoiceBtn();next();
+  }catch(e){speaking=false;updVoiceBtn();}
+}
+function sectionText(){const sec=secs.find(s=>s.classList.contains('active'));
+  if(!sec)return'';return sec.innerText.replace(/\bcopiar\b/g,' ').replace(/[▣▬●◐▶⏹🔊]/g,' ');}
+vbtn.onclick=()=>{ if(speaking){stopVoice();return;} loadVoices(); speak(sectionText()); };
+// detener voz al cambiar de sección
+addEventListener('hashchange',stopVoice);
+// narrar guión completo
+const guionBtn=document.getElementById('narrarGuion');
+if(guionBtn)guionBtn.onclick=()=>{ if(speaking){stopVoice();return;} loadVoices();
+  const ol=document.querySelector('[data-tab="Video"] ol');
+  speak('Guión de grabación. '+(ol?ol.innerText:''));
+  guionBtn.textContent='⏹ Parar guión';
+  const t=setInterval(()=>{if(!speaking){guionBtn.textContent='▶ Narrar guión';clearInterval(t)}},500);
+};
+// copy en bloques de código
+document.querySelectorAll('pre').forEach(p=>{const b=document.createElement('button');
+  b.className='copybtn';b.textContent='copiar';b.onclick=()=>{navigator.clipboard?.writeText(p.innerText.replace('copiar','').trim()).then(()=>{b.textContent='✓';setTimeout(()=>b.textContent='copiar',1200)}).catch(()=>{})};
+  p.appendChild(b)});
+</script>
+</body>
+</html>
