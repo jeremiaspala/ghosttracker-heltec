@@ -1,5 +1,6 @@
 #include "gt.h"
 #include "HT_st7735.h"
+#include <math.h>
 
 static HT_st7735 tft;
 
@@ -60,10 +61,11 @@ static const MNode LORA[] = {
   { "Meshtastic", "mesh.toggle",        nullptr, 0 },
 };
 static const MNode GPSM[] = {
-  { "< Volver", nullptr,            nullptr, 0 },
-  { "Status",   "gps.status",       nullptr, 0 },
-  { "NMEA",     "gps.nmea.toggle",  nullptr, 0 },
-  { "Wardrive", "war.toggle",       nullptr, 0 },
+  { "< Volver",     nullptr,            nullptr, 0 },
+  { "Mi ubicacion", "@geo",             nullptr, 0 },
+  { "Status",       "gps.status",       nullptr, 0 },
+  { "NMEA",         "gps.nmea.toggle",  nullptr, 0 },
+  { "Wardrive",     "war.toggle",       nullptr, 0 },
 };
 static const MNode SYS[] = {
   { "< Volver", nullptr,      nullptr, 0 },
@@ -76,7 +78,7 @@ static const MNode ROOT[] = {
   { "WiFi >",    nullptr, WIFI, 16 },
   { "BLE >",     nullptr, BLE_M, 6 },
   { "LoRa >",    nullptr, LORA, 6 },
-  { "GPS >",     nullptr, GPSM, 4 },
+  { "GPS >",     nullptr, GPSM, 5 },
   { "Sistema >", nullptr, SYS, 5 },
   { "Acerca de", "@about", nullptr, 0 },
 };
@@ -90,9 +92,12 @@ static int depth = 0;
 #define CURSEL  (stk[depth].sel)
 #define CURTOP  (stk[depth].top)
 
-enum Screen { SCR_SPLASH, SCR_MENU, SCR_LOG, SCR_SCANNING, SCR_APPICK, SCR_KARMA, SCR_KARMAPICK, SCR_ABOUT };
+enum Screen { SCR_SPLASH, SCR_MENU, SCR_LOG, SCR_SCANNING, SCR_APPICK, SCR_KARMA,
+              SCR_KARMAPICK, SCR_ABOUT, SCR_INTRO, SCR_GEO };
 static Screen screen = SCR_MENU;
 static int pendingAction = 0;    // 1=deauth, 2=portal (tras el scan)
+static int introKind = 0;        // categoría de la intro animada (0..4)
+static uint32_t introStart = 0;
 static int apSel = 0, apTop = 0;
 static int kSel = 0, kTop = 0, kLastCount = -1;
 static bool karmaViewOnly = false;   // true = solo ver SSIDs cosechados, sin levantar portal
@@ -207,33 +212,36 @@ static void drawScanning() {
 }
 
 #define AP_WIN 11                            // chars visibles del SSID en el picker de APs
+// idx lógico: 0 = "< volver"; 1..n = AP g_uiAp[idx-1]
 static void drawApRow(int idx, int k) {
   int y = 24 + k * 9;
   bool sel = (idx == apSel);
   uint16_t fg = sel ? COL_SELFG : COL_DIM;
   uint16_t bg = sel ? COL_SELBG : COL_BG;
-  String name = g_uiAp[idx].ssid;
+  tft.st7735_fill_rectangle(0, y - 1, 157, 9, bg);
+  if (idx == 0) {
+    char buf[16]; snprintf(buf, sizeof buf, "%c< volver", sel ? '>' : ' ');
+    tft.st7735_write_str(2, y, buf, Font_7x10, fg, bg);
+    return;
+  }
+  const UiAp& ap = g_uiAp[idx - 1];
+  String name = ap.ssid[0] ? String(ap.ssid) : String("<oculto>");
   String nm = sel ? marquee(name, AP_WIN) : fixedField(name, AP_WIN);
   char buf[36];
-  snprintf(buf, sizeof buf, "%c%s c%d %d", sel ? '>' : ' ', nm.c_str(), g_uiAp[idx].ch, g_uiAp[idx].rssi);
-  tft.st7735_fill_rectangle(0, y - 1, 157, 9, bg);
+  snprintf(buf, sizeof buf, "%c%s c%d %d", sel ? '>' : ' ', nm.c_str(), ap.ch, ap.rssi);
   tft.st7735_write_str(2, y, buf, Font_7x10, fg, bg);
 }
 static void drawApPicker() {
   tft.st7735_fill_rectangle(0, 12, 160, 68, COL_BG);
   const char* hdr = (pendingAction == 1) ? "// deauth: target?" : "// portal: target?";
   tft.st7735_write_str(2, 13, hdr, Font_7x10, COL_ACC, COL_BG);
-  int n = g_uiApCount;
-  if (n == 0) {
-    tft.st7735_write_str(6, 34, "sin redes. reintenta.", Font_7x10, COL_ALERT, COL_BG);
-    return;
-  }
-  for (int k = 0; k < VIS - 1; k++) {        // 6 filas (una la ocupa el header)
+  int nTot = g_uiApCount + 1;                 // +1 por "< volver"
+  for (int k = 0; k < VIS - 1; k++) {         // 6 filas (una la ocupa el header)
     int idx = apTop + k;
-    if (idx >= n) break;
+    if (idx >= nTot) break;
     drawApRow(idx, k);
   }
-  drawScrollbar(apTop, VIS - 1, n, 23, 55);
+  drawScrollbar(apTop, VIS - 1, nTot, 23, 55);
 }
 
 static void drawKarma() {
@@ -246,28 +254,33 @@ static void drawKarma() {
   tft.st7735_write_str(2, 63, "[largo] elegir ssid", Font_7x10, COL_DIM, COL_BG);
 }
 #define KARMA_WIN 21                         // chars visibles del SSID cosechado
+// idx lógico: 0 = "< volver"; 1..n = SSID cosechado (idx-1)
 static void drawKarmaRow(int idx, int k) {
   int y = 24 + k * 9;
   bool sel = (idx == kSel);
   uint16_t fg = sel ? COL_SELFG : COL_DIM;
   uint16_t bg = sel ? COL_SELBG : COL_BG;
-  String name = ui_karma_ssid(idx);
+  tft.st7735_fill_rectangle(0, y - 1, 157, 9, bg);
+  if (idx == 0) {
+    char buf[16]; snprintf(buf, sizeof buf, "%c< volver", sel ? '>' : ' ');
+    tft.st7735_write_str(2, y, buf, Font_7x10, fg, bg);
+    return;
+  }
+  String name = ui_karma_ssid(idx - 1);
   String nm = sel ? marquee(name, KARMA_WIN - 1) : fixedField(name, KARMA_WIN - 1);
   char buf[26];
   snprintf(buf, sizeof buf, "%c%s", sel ? '>' : ' ', nm.c_str());
-  tft.st7735_fill_rectangle(0, y - 1, 157, 9, bg);
   tft.st7735_write_str(2, y, buf, Font_7x10, fg, bg);
 }
 static void drawKarmaPicker() {
   tft.st7735_fill_rectangle(0, 12, 160, 68, COL_BG);
   tft.st7735_write_str(2, 13, "// karma: clonar?", Font_7x10, COL_ACC, COL_BG);
-  int n = ui_karma_count();
-  if (n == 0) { tft.st7735_write_str(6, 34, "nada cosechado aun.", Font_7x10, COL_ALERT, COL_BG); return; }
+  int nTot = ui_karma_count() + 1;            // +1 por "< volver"
   for (int k = 0; k < VIS - 1; k++) {
-    int idx = kTop + k; if (idx >= n) break;
+    int idx = kTop + k; if (idx >= nTot) break;
     drawKarmaRow(idx, k);
   }
-  drawScrollbar(kTop, VIS - 1, n, 23, 55);
+  drawScrollbar(kTop, VIS - 1, nTot, 23, 55);
 }
 
 static void drawLogBody() {
@@ -373,6 +386,140 @@ static void drawSplashFrame() {
   tft.st7735_write_str(44, 68, "nerdadas.com", Font_7x10, cyc[(aboutFrame / 3) & 3], COL_BG);
 }
 
+// ===================== Primitivas gráficas (sobre draw_pixel) =====================
+static inline void px(int x, int y, uint16_t c) {
+  if (x >= 0 && x < 160 && y >= 12 && y < 80) tft.st7735_draw_pixel(x, y, c);
+}
+static void gfxLine(int x0, int y0, int x1, int y1, uint16_t c) {
+  int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+  int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+  int err = dx + dy;
+  for (;;) {
+    px(x0, y0, c);
+    if (x0 == x1 && y0 == y1) break;
+    int e2 = 2 * err;
+    if (e2 >= dy) { err += dy; x0 += sx; }
+    if (e2 <= dx) { err += dx; y0 += sy; }
+  }
+}
+static void gfxRing(int cx, int cy, int r, uint16_t c) {
+  int x = r, y = 0, err = 1 - r;
+  while (x >= y) {
+    px(cx + x, cy + y, c); px(cx + y, cy + x, c); px(cx - y, cy + x, c); px(cx - x, cy + y, c);
+    px(cx - x, cy - y, c); px(cx - y, cy - x, c); px(cx + y, cy - x, c); px(cx + x, cy - y, c);
+    y++; if (err < 0) err += 2 * y + 1; else { x--; err += 2 * (y - x) + 1; }
+  }
+}
+static int isqrti(int v) { int r = 0; while ((r + 1) * (r + 1) <= v) r++; return r; }
+
+// ===================== Intros animadas por categoría =====================
+// 3 = GPS: planeta rayado que rota + satélite en órbita
+static void animPlanet(int f) {
+  int cx = 80, cy = 44, R = 20;
+  for (int dy = -R; dy <= R; dy++) {
+    int hw = isqrti(R * R - dy * dy);
+    int y = cy + dy;
+    for (int x = cx - hw; x <= cx + hw; x++)
+      px(x, y, (((x + f * 2) / 5) & 1) ? COL_ACC : COL_HDR);
+  }
+  gfxRing(cx, cy, R, COL_ACC);
+  float a = f * 0.45f;
+  int ox = cx + (int)((R + 9) * cosf(a));
+  int oy = cy + (int)((R + 9) * 0.45f * sinf(a));
+  tft.st7735_fill_rectangle(ox - 1, oy - 1, 3, 3, ST7735_WHITE);
+}
+// 0 = WiFi: nodo + anillos que se expanden
+static void animWifi(int f) {
+  int cx = 80, cy = 48;
+  tft.st7735_fill_rectangle(cx - 2, cy - 2, 4, 4, COL_ACC);
+  for (int i = 0; i < 3; i++) {
+    int r = 6 + ((f + i * 5) % 15) * 2;
+    gfxRing(cx, cy, r, (i == (f / 5) % 3) ? COL_ACC : COL_HDR);
+  }
+}
+// 1 = BLE: runa bluetooth pulsante
+static void animBle(int f) {
+  int cx = 80, cy = 44;
+  int h = 15 + (f & 3), w = 9;
+  uint16_t c = (f & 1) ? COL_ACC : COL_DIM;
+  int top = cy - h, bot = cy + h;
+  int ru = cy - h / 2, rd = cy + h / 2;
+  gfxLine(cx, top, cx, bot, c);                 // columna
+  gfxLine(cx, top, cx + w, ru, c); gfxLine(cx + w, ru, cx - w, rd, c);  // brazo sup
+  gfxLine(cx, bot, cx + w, rd, c); gfxLine(cx + w, rd, cx - w, ru, c);  // brazo inf
+  gfxRing(cx, cy, h + 6, COL_HDR);
+}
+// 2 = LoRa: torre + ondas que salen de la punta
+static void animLora(int f) {
+  int cx = 80, apex = 26, baseY = 70;
+  gfxLine(cx, apex, cx - 14, baseY, COL_ACC);
+  gfxLine(cx, apex, cx + 14, baseY, COL_ACC);
+  gfxLine(cx - 9, baseY - 18, cx + 9, baseY - 18, COL_ACC);
+  for (int i = 0; i < 3; i++) {
+    int r = 4 + ((f + i * 4) % 12) * 2;
+    gfxRing(cx, apex, r, (i == (f / 4) % 3) ? COL_ACC : COL_HDR);
+  }
+}
+// 4 = Sistema: engranaje girando
+static void animSys(int f) {
+  int cx = 80, cy = 44, R = 15;
+  gfxRing(cx, cy, R - 5, COL_ACC);
+  tft.st7735_fill_rectangle(cx - 2, cy - 2, 4, 4, COL_ACC);
+  float base = f * 0.3f;
+  for (int i = 0; i < 8; i++) {
+    float a = base + i * (6.2832f / 8);
+    gfxLine(cx + (int)((R - 5) * cosf(a)), cy + (int)((R - 5) * sinf(a)),
+            cx + (int)((R + 3) * cosf(a)), cy + (int)((R + 3) * sinf(a)), COL_ACC);
+  }
+}
+static void drawIntroFrame(int f) {
+  tft.st7735_fill_rectangle(0, 12, 160, 68, COL_BG);
+  const char* name = "";
+  switch (introKind) {
+    case 0: animWifi(f);   name = "WIFI";    break;
+    case 1: animBle(f);    name = "BLUETOOTH"; break;
+    case 2: animLora(f);   name = "LoRa";    break;
+    case 3: animPlanet(f); name = "GPS";     break;
+    case 4: animSys(f);    name = "SISTEMA"; break;
+  }
+  int x = 80 - (int)strlen(name) * 7 / 2;       // centrar
+  tft.st7735_write_str(x, 68, name, Font_7x10, COL_ACC, COL_BG);
+}
+
+// ===================== Mi ubicación (GPS en vivo) =====================
+// Convierte "ddmm.mmmmH" (NMEA) a grados decimales con signo.
+static String geoDecimal(const String& nmea, bool isLon) {
+  if (nmea.length() < 5) return "--";
+  char hemi = nmea.charAt(nmea.length() - 1);
+  String num = nmea.substring(0, nmea.length() - 1);
+  int dd = isLon ? 3 : 2;
+  if ((int)num.length() < dd + 2) return "--";
+  double deg = num.substring(0, dd).toDouble();
+  double mins = num.substring(dd).toDouble();
+  double dec = deg + mins / 60.0;
+  if (hemi == 'S' || hemi == 'W') dec = -dec;
+  return String(dec, 5);
+}
+static void drawGeo() {
+  tft.st7735_fill_rectangle(0, 12, 160, 68, COL_BG);
+  tft.st7735_write_str(2, 13, "// mi ubicacion", Font_7x10, COL_ACC, COL_BG);
+  char b[28];
+  if (g_gpsFix <= 0 || g_latStr == "---") {
+    tft.st7735_write_str(4, 34, "buscando senal GPS..", Font_7x10, COL_WARN, COL_BG);
+    snprintf(b, sizeof b, "sats a la vista: %d", g_gpsSats);
+    tft.st7735_write_str(4, 50, b, Font_7x10, COL_DIM, COL_BG);
+    return;
+  }
+  snprintf(b, sizeof b, "LAT %s", geoDecimal(g_latStr, false).c_str());
+  tft.st7735_write_str(4, 30, b, Font_7x10, COL_ACC, COL_BG);
+  snprintf(b, sizeof b, "LON %s", geoDecimal(g_lonStr, true).c_str());
+  tft.st7735_write_str(4, 42, b, Font_7x10, COL_ACC, COL_BG);
+  snprintf(b, sizeof b, "fix %d   sats %d", g_gpsFix, g_gpsSats);
+  tft.st7735_write_str(4, 56, b, Font_7x10, COL_DIM, COL_BG);
+  snprintf(b, sizeof b, "utc %s", g_utcStr.c_str());
+  tft.st7735_write_str(4, 68, b, Font_7x10, COL_DIM, COL_BG);
+}
+
 static void gotoMenu() {
   screen = SCR_MENU;
   tft.st7735_fill_screen(COL_BG);
@@ -389,8 +536,6 @@ void disp_init() {
   drawSplashFrame();
 }
 
-static void gotoMenu();   // fwd
-
 void disp_tick() {
   uint32_t now = millis();
   // --- splash de arranque ---
@@ -398,6 +543,13 @@ void disp_tick() {
     static uint32_t sLast = 0;
     if (now - sLast >= 110) { sLast = now; aboutFrame++; drawSplashFrame(); }
     if (now - splashStart > 2800) gotoMenu();
+    return;
+  }
+  // --- intro animada al entrar a una categoría ---
+  if (screen == SCR_INTRO) {
+    static uint32_t iLast = 0;
+    if (now - iLast >= 90) { iLast = now; drawIntroFrame((now - introStart) / 90); }
+    if (now - introStart > 1300) { screen = SCR_MENU; drawMenuReal(); }
     return;
   }
   // --- animaciones (más rápidas que el refresco general) ---
@@ -418,9 +570,9 @@ void disp_tick() {
   drawStatusBar(false);
   if (screen == SCR_SCANNING && g_uiScanDone) {   // el scan terminó -> mostrar picker
     g_uiScanDone = false;
-    apSel = 0; apTop = 0;
+    apSel = (g_uiApCount > 0) ? 1 : 0; apTop = 0;   // idx 0 = "< volver"
     screen = SCR_APPICK;
-    marqReset(strlen(g_uiAp[0].ssid), AP_WIN);
+    marqReset(apSel > 0 ? strlen(g_uiAp[apSel - 1].ssid) : 0, AP_WIN);
     drawApPicker();
   }
   if (screen == SCR_KARMA && ui_karma_count() != kLastCount) {   // refrescar contador en vivo
@@ -428,6 +580,8 @@ void disp_tick() {
     snprintf(b, sizeof b, "ssids capturados: %-4d", kLastCount);
     tft.st7735_write_str(2, 30, b, Font_7x10, COL_DIM, COL_BG);
   }
+  static uint32_t geoLast = 0;
+  if (screen == SCR_GEO && now - geoLast > 500) { geoLast = now; drawGeo(); }
 }
 
 void disp_log(const String& s) {
@@ -443,12 +597,14 @@ void disp_menu_next() {
     screen = SCR_MENU; drawMenuReal(); return;
   }
   if (screen == SCR_SPLASH) { gotoMenu(); return; }
+  if (screen == SCR_INTRO) { screen = SCR_MENU; drawMenuReal(); return; }
+  if (screen == SCR_GEO)   { screen = SCR_MENU; drawMenuReal(); return; }
   if (screen == SCR_ABOUT) { screen = SCR_MENU; drawMenuReal(); return; }
   if (screen == SCR_APPICK) {
-    int n = g_uiApCount; if (n == 0) { screen = SCR_MENU; drawMenuReal(); return; }
-    apSel = (apSel + 1) % n;
-    ensureVisible(apSel, apTop, n, VIS - 1);
-    marqReset(strlen(g_uiAp[apSel].ssid), AP_WIN);
+    int nTot = g_uiApCount + 1;             // +1 por "< volver"
+    apSel = (apSel + 1) % nTot;
+    ensureVisible(apSel, apTop, nTot, VIS - 1);
+    marqReset(apSel > 0 ? strlen(g_uiAp[apSel - 1].ssid) : 0, AP_WIN);
     drawApPicker(); return;
   }
   if (screen == SCR_KARMA) {               // corto = cancelar cosecha
@@ -456,10 +612,10 @@ void disp_menu_next() {
     screen = SCR_MENU; drawMenuReal(); return;
   }
   if (screen == SCR_KARMAPICK) {
-    int n = ui_karma_count(); if (n == 0) { screen = SCR_MENU; drawMenuReal(); return; }
-    kSel = (kSel + 1) % n;
-    ensureVisible(kSel, kTop, n, VIS - 1);
-    marqReset(strlen(ui_karma_ssid(kSel)), KARMA_WIN);
+    int nTot = ui_karma_count() + 1;
+    kSel = (kSel + 1) % nTot;
+    ensureVisible(kSel, kTop, nTot, VIS - 1);
+    marqReset(kSel > 0 ? strlen(ui_karma_ssid(kSel - 1)) : 0, KARMA_WIN);
     drawKarmaPicker(); return;
   }
   CURSEL = (CURSEL + 1) % CURN;
@@ -470,12 +626,14 @@ void disp_menu_next() {
 // botón USER largo
 void disp_menu_select() {
   if (screen == SCR_SPLASH) { gotoMenu(); return; }
-  if (screen == SCR_LOG || screen == SCR_SCANNING || screen == SCR_ABOUT) {
+  if (screen == SCR_INTRO || screen == SCR_GEO ||
+      screen == SCR_LOG || screen == SCR_SCANNING || screen == SCR_ABOUT) {
     screen = SCR_MENU; drawMenuReal(); return;
   }
 
-  if (screen == SCR_APPICK) {                 // ejecutar acción sobre el AP elegido
-    int idx = apSel;
+  if (screen == SCR_APPICK) {                 // idx 0 = volver; 1..n = AP elegido
+    if (apSel == 0) { screen = SCR_MENU; drawMenuReal(); return; }
+    int idx = apSel - 1;
     screen = SCR_LOG; logCount = 0; for (int i = 0; i < 4; i++) logLines[i] = "";
     drawLogFull();
     if (pendingAction == 1) ui_deauth(idx);
@@ -484,12 +642,13 @@ void disp_menu_select() {
     return;
   }
   if (screen == SCR_KARMA) {                   // largo = pasar a elegir SSID cosechado
-    kSel = 0; kTop = 0; screen = SCR_KARMAPICK;
-    if (ui_karma_count() > 0) marqReset(strlen(ui_karma_ssid(0)), KARMA_WIN);
+    kSel = (ui_karma_count() > 0) ? 1 : 0; kTop = 0; screen = SCR_KARMAPICK;
+    marqReset(kSel > 0 ? strlen(ui_karma_ssid(kSel - 1)) : 0, KARMA_WIN);
     drawKarmaPicker(); return;
   }
-  if (screen == SCR_KARMAPICK) {               // elegir SSID
-    int idx = kSel;
+  if (screen == SCR_KARMAPICK) {               // idx 0 = volver; 1..n = SSID elegido
+    if (kSel == 0) { screen = SCR_MENU; drawMenuReal(); return; }
+    int idx = kSel - 1;
     if (karmaViewOnly) {                        // modo visor: no levanta portal, vuelve a cosechar
       screen = SCR_KARMA; kLastCount = -1; drawKarma();
       return;
@@ -502,7 +661,15 @@ void disp_menu_select() {
 
   const MNode& it = CURMENU[CURSEL];
   if (it.kids) {                              // submenú
-    if (depth < 3) { stk[depth + 1] = { it.kids, it.nkids, 0, 0 }; depth++; drawMenuReal(); }
+    if (depth < 3) {
+      bool fromRoot = (depth == 0);
+      int rootIdx = CURSEL;                   // índice de la categoría en ROOT
+      stk[depth + 1] = { it.kids, it.nkids, 0, 0 }; depth++;
+      if (fromRoot && rootIdx <= 4) {         // intro animada al entrar a una categoría
+        introKind = rootIdx; introStart = millis(); screen = SCR_INTRO;
+        drawIntroFrame(0);
+      } else drawMenuReal();
+    }
     return;
   }
   if (!it.cmd) { if (depth > 0) depth--; drawMenuReal(); return; }   // < Volver
@@ -510,6 +677,10 @@ void disp_menu_select() {
   if (it.cmd[0] == '@') {                      // acción especial en pantalla
     if (it.cmd[1] == 'a') {                     // @about: pantalla animada
       screen = SCR_ABOUT; drawAbout();
+      return;
+    }
+    if (it.cmd[1] == 'g') {                     // @geo: ubicación en vivo
+      screen = SCR_GEO; drawGeo();
       return;
     }
     if (it.cmd[1] == 'k') {                     // @karmap: cosechar y luego clonar SSID
