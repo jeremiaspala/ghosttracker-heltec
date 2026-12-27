@@ -6,6 +6,8 @@ Firmware de ciberseguridad/mesh + app Android propia para la **Heltec Wireless T
 > Proyecto para laboratorios de seguridad y mesh **sobre equipo y red propios, aislados**.
 > Deauth / evil portal / captura de handshakes contra terceros es ilegal. Ver `docs/LEGAL.md`.
 
+⚡ **[Flashear desde el navegador](https://jeremiaspala.github.io/ghosttracker-heltec/webflash/)** (Chrome/Edge, sin instalar nada) · 📱 **[APK de la app](https://github.com/jeremiaspala/ghosttracker-heltec/releases/latest)**
+
 ## Hardware (confirmado en banco)
 
 | Parte | Detalle |
@@ -83,8 +85,8 @@ arduino-cli upload -p /dev/ttyACM0 --fqbn esp32:esp32:heltec_wireless_tracker fi
 python -c "import serial,sys; s=serial.Serial('/dev/ttyACM0',115200); s.dtr=True; [print(s.readline().decode('utf-8','replace'),end='') for _ in iter(int,1)]"
 ```
 
-**Flashear desde el navegador** (sin instalar nada, Chrome/Edge): [web flasher](docs/webflash/)
-→ publicado en GitHub Pages (`/docs`): `https://jeremiaspala.github.io/ghosttracker-heltec/webflash/`.
+**Flashear desde el navegador** (sin instalar nada, Chrome/Edge de escritorio):
+→ **https://jeremiaspala.github.io/ghosttracker-heltec/webflash/** (fuente en [`docs/webflash/`](docs/webflash/)).
 
 App Android: ver [`app-android/README.md`](app-android/README.md). APK en [Releases](https://github.com/jeremiaspala/ghosttracker-heltec/releases).
 
